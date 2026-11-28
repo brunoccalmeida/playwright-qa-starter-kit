@@ -39,6 +39,8 @@ npx playwright install chromium firefox
 npm run test:e2e  # testes de navegador (Chromium e Firefox)
 ```
 
+O `npm ci` também instala um hook de pre-commit ([husky](https://typicode.github.io/husky/)) que roda um subconjunto rápido do `npm run check` com o [lint-staged](https://github.com/lint-staged/lint-staged) ([config](lint-staged.config.mjs)): o ESLint e a checagem do Prettier nos arquivos staged, e a checagem de tipos do projeto inteiro. Ele só confere, então o commit leva exatamente o que foi staged; corrija com `npm run format` ou à mão e faça o stage de novo. O CI continua rodando o `npm run check` completo, então `git commit --no-verify` pula o hook, mas não o portão.
+
 A configuração vem de variáveis de ambiente ([.env.example](.env.example)), validadas na inicialização por [src/config/env.ts](src/config/env.ts): uma variável ausente ou inválida interrompe a execução com uma mensagem que a nomeia. Variáveis definidas no shell têm precedência sobre o `.env`.
 
 ## Testes

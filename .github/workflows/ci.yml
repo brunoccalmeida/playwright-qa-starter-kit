@@ -15,6 +15,12 @@ on:
 permissions:
   contents: read
 
+# `npm ci` runs the `prepare` script, which installs the local Git hooks
+# (husky): CI has no commits to gate and runs the full `npm run check`.
+# https://typicode.github.io/husky/how-to.html#ci-server-and-docker
+env:
+  HUSKY: 0
+
 # A new push to a PR supersedes the run of the previous commit. On main a
 # running run is never cancelled, so merges and the nightly run take turns;
 # GitHub keeps at most one pending run per group, so a pending run is
