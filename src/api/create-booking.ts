@@ -86,8 +86,8 @@ async function describeRoomBookings(
       (earlier) =>
         `Environment: booking #${String(earlier.bookingid)}, created in this test for room ` +
         `${String(roomid)}, is gone: the shared environment's booking reset (or a restart of ` +
-        `the booking service) deletes every booking and restarts ids at 1, so this refusal ` +
-        `may be about data that is not the test's.`,
+        `the booking service) deletes every booking and restarts ids at 1, or another user ` +
+        `deleted it, so this refusal may be about data that is not the test's.`,
     );
   return [`${title} (${String(lines.length)}):`, ...lines, ...gone].join('\n');
 }

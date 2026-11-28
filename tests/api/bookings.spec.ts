@@ -123,6 +123,32 @@ test.describe('POST /ui-api/booking', () => {
     expect(failure).not.toContain(`booking #${String(kept.bookingid)}, created in this test`);
   });
 
+  test('does not name a booking of another room as gone', async ({
+    bookingApi,
+    createBooking,
+    deleteBookingAfterTest,
+    room,
+    adminToken,
+  }) => {
+    const stay = futureStay(3);
+    const kept = await createBooking(newBooking(room.roomid, stay));
+    // Only the refused room is listed: a booking elsewhere is not in it
+    const elsewhere = { ...kept, roomid: room.roomid + 1, bookingid: kept.bookingid + 1 };
+    const clash = newBooking(room.roomid, stay);
+    deleteBookingAfterTest(clash);
+
+    const failure = await createBookingOrExplain(bookingApi, clash, adminToken, [
+      kept,
+      elsewhere,
+    ]).then(
+      () => 'created',
+      (error: unknown) => String(error),
+    );
+
+    expect(failure).toContain('HTTP 409');
+    expect(failure).not.toContain('created in this test');
+  });
+
   test('keeps the refusal and hides the token when the room cannot be listed', async ({
     request,
     createBooking,
