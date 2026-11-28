@@ -43,7 +43,7 @@ test.describe('Admin rooms', () => {
 
   test(
     'the create-room fields are found by their labels',
-    knownIssue('KI-5'),
+    knownIssue('KI-5', /Locator: getByRole\('textbox', \{ name: 'Room #'/),
     async ({ adminRoomsPage, page }) => {
       await adminRoomsPage.goto();
 

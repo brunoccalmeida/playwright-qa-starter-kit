@@ -56,13 +56,17 @@ test.describe('GET /ui-api/message', () => {
     );
   });
 
-  test('requires authentication', knownIssue('KI-2'), async ({ messageApi }) => {
-    const response = await messageApi.list();
+  test(
+    'requires authentication',
+    knownIssue('KI-2', /Expected HTTP 401, received 200/),
+    async ({ messageApi }) => {
+      const response = await messageApi.list();
 
-    test.fail();
-    // The fixed response is unknown: assert only the status (not even JSON)
-    await expectStatus(response, 401);
-  });
+      test.fail();
+      // The fixed response is unknown: assert only the status (not even JSON)
+      await expectStatus(response, 401);
+    },
+  );
 });
 
 test.describe('GET /ui-api/message/{id}', () => {
@@ -84,20 +88,24 @@ test.describe('GET /ui-api/message/{id}', () => {
     expect(body).toMatchObject(message);
   });
 
-  test('an unknown id is not found', knownIssue('KI-10'), async ({ messageApi, adminToken }) => {
-    // The 500 takes about 31 s (part of KI-10). Without the extra time the
-    // test would time out, a failure that proves nothing about the bug.
-    test.slow();
+  test(
+    'an unknown id is not found',
+    knownIssue('KI-10', /received 500/),
+    async ({ messageApi, adminToken }) => {
+      // The 500 takes about 31 s (part of KI-10). Without the extra time the
+      // test would time out, a failure that proves nothing about the bug.
+      test.slow();
 
-    test.fail();
-    await expectStatus(await messageApi.get(NEVER_ASSIGNED_ID, adminToken), 404);
-  });
+      test.fail();
+      await expectStatus(await messageApi.get(NEVER_ASSIGNED_ID, adminToken), 404);
+    },
+  );
 });
 
 test.describe('DELETE /ui-api/message/{id}', () => {
   test(
     'answers an unknown id with 404, 200 or 204',
-    knownIssue('KI-10'),
+    knownIssue('KI-10', /received 500/),
     async ({ messageApi, adminToken }) => {
       test.fail();
       // A fix may answer 404 (Google AIP-135) or a success with no effect
@@ -109,7 +117,7 @@ test.describe('DELETE /ui-api/message/{id}', () => {
 
   test(
     'rejects an invalidated token with 401 or 403',
-    knownIssue('KI-11'),
+    knownIssue('KI-11', /received 500/),
     async ({ messageApi, deleteMessageAfterTest, adminToken, invalidatedToken }) => {
       const message = newMessage();
       const sent = deleteMessageAfterTest(message.name);

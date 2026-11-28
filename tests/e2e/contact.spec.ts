@@ -29,7 +29,7 @@ test.describe('Contact form', () => {
 
   test(
     'the message field is found by its label',
-    knownIssue('KI-5'),
+    knownIssue('KI-5', /Locator: getByLabel\('Message'/),
     async ({ homePage, page }) => {
       await homePage.goto();
 

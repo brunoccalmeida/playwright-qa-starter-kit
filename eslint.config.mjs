@@ -45,7 +45,7 @@ export default defineConfig(
         {
           selector: "CallExpression[callee.property.name='fail'] > :function",
           message:
-            'Declare a known-issue test with test(title, knownIssue(id), body) and call test.fail() in the body, right before the assertions that prove the bug.',
+            'Declare a known-issue test with test(title, knownIssue(id, expectedError), body) and call test.fail() in the body, right before the assertions that prove the bug.',
         },
       ],
     },

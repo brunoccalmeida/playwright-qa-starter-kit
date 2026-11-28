@@ -195,7 +195,7 @@ test.describe('POST /ui-api/booking', () => {
 
   test(
     'does not refuse a booking it stored',
-    knownIssue('KI-8'),
+    knownIssue('KI-8', /Expected value: \{"status": 409, "stored": true\}/),
     async ({ bookingApi, deleteBookingAfterTest, room, adminToken }) => {
       // Valid for the booking service, one character too long for the message
       // service's 255-character email column: the guest's message fails after
@@ -228,7 +228,7 @@ test.describe('POST /ui-api/booking', () => {
 
   test(
     'rejects a check-out before the check-in with 400',
-    knownIssue('KI-4'),
+    knownIssue('KI-4', /Expected HTTP 400, received 409/),
     async ({ bookingApi, deleteBookingAfterTest, room }) => {
       const { checkin, checkout } = futureStay();
       const reversed = newBooking(room.roomid, { checkin: checkout, checkout: checkin });
@@ -282,7 +282,7 @@ test.describe('GET /ui-api/booking/{id}', () => {
 test.describe('DELETE /ui-api/booking/{id}', () => {
   test(
     'answers an unknown id with 404, 200 or 204',
-    knownIssue('KI-10'),
+    knownIssue('KI-10', /received 500/),
     async ({ bookingApi, adminToken }) => {
       test.fail();
       // A fix may answer 404 (Google AIP-135) or a success with no effect
@@ -294,7 +294,7 @@ test.describe('DELETE /ui-api/booking/{id}', () => {
 
   test(
     'rejects an invalidated token with 401 or 403',
-    knownIssue('KI-11'),
+    knownIssue('KI-11', /received 500/),
     async ({ bookingApi, createBooking, room, invalidatedToken }) => {
       const created = await createBooking(newBooking(room.roomid, futureStay()));
 
