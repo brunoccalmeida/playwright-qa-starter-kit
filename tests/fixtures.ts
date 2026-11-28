@@ -29,6 +29,9 @@ type ApiFixtures = {
    * validates, although the test did not log it out, the teardown adds an
    * Environment: error and reports the test as failed: the auth reset
    * invalidated it, and the UI API's plain 403 or 500 does not say so (#101).
+   * This teardown runs after the others that use the token, so the reset may
+   * also have come after the body: failing a known issue then is a rare false
+   * red, preferred to a reset's 500 passing as the bug.
    */
   adminToken: string;
   /**
@@ -134,12 +137,13 @@ export const test = base.extend<ApiFixtures>({
       // assertion fail for a reason unrelated to the bug (#78)
       testInfo.expectedStatus = 'passed';
       throw new Error(
-        `Environment: the test's admin token was invalidated during the test, and not by the ` +
-          `test: the auth service's scheduled reset deletes every token. The UI API then ` +
-          `answers admin calls with a plain error instead of 401 (probed in #101: 403 to read ` +
-          `a booking, 500 to list a room's bookings or to delete). If the test's error is one ` +
-          `of these, the cause is the environment, not the app. See "Test environment limit" ` +
-          `in docs/KNOWN_ISSUES.md.`,
+        `Environment: the test's admin token was invalidated during the test or its teardown, ` +
+          `and not by the test: the auth service's scheduled reset deletes every token. The UI ` +
+          `API then answers admin calls with a plain error instead of 401 (probed in #101: 403 ` +
+          `to read a booking, 500 to list a room's bookings or to delete). If the test's error ` +
+          `is one of these, the cause is the environment, not the app; if not, the reset came ` +
+          `after it and this error is the only one to ignore. See "Test environment limit" in ` +
+          `docs/KNOWN_ISSUES.md.`,
       );
     }
   },
