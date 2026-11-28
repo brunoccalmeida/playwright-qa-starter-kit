@@ -46,23 +46,7 @@ export class MessageApi {
     return this.request.get(`/ui-api/message/${String(id)}`, { headers: authCookie(token) });
   }
 
-  async delete(id: number, token: string): Promise<APIResponse> {
-    const response = await this.request.delete(`/ui-api/message/${String(id)}`, {
-      headers: authCookie(token),
-    });
-    if (response.ok()) {
-      this.deleted.add(id);
-    }
-    return response;
+  delete(id: number, token: string): Promise<APIResponse> {
+    return this.request.delete(`/ui-api/message/${String(id)}`, { headers: authCookie(token) });
   }
-
-  /**
-   * Whether this client deleted the message: tells a test's own delete from
-   * one by the shared environment or another user.
-   */
-  hasDeleted(id: number): boolean {
-    return this.deleted.has(id);
-  }
-
-  private readonly deleted = new Set<number>();
 }

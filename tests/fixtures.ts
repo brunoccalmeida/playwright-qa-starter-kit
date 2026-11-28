@@ -84,10 +84,9 @@ type ApiFixtures = {
   /**
    * Deletes the messages with this unique sender name after the test. Call
    * it before sending; call the function it returns once the app confirmed
-   * the message, with its id when the test knows it (see
-   * `deleteBookingAfterTest`).
+   * the message (see `deleteBookingAfterTest`).
    */
-  deleteMessageAfterTest: (name: string) => (id?: number) => void;
+  deleteMessageAfterTest: (name: string) => () => void;
   /** Creates a booking the test needs; a refusal explains the state of the room. */
   createBooking: (booking: NewBooking) => ReturnType<typeof createBookingOrExplain>;
   /**
@@ -252,13 +251,12 @@ export const test = base.extend<ApiFixtures>({
     }
   },
   deleteMessageAfterTest: async ({ authApi, messageApi }, use, testInfo) => {
-    const sent: { name: string; confirmed: boolean; id?: number | undefined }[] = [];
+    const sent: { name: string; confirmed: boolean }[] = [];
     await use((name) => {
-      const message: (typeof sent)[number] = { name, confirmed: false };
+      const message = { name, confirmed: false };
       sent.push(message);
-      return (id) => {
+      return () => {
         message.confirmed = true;
-        message.id = id;
       };
     });
     if (sent.length === 0) {
@@ -267,20 +265,14 @@ export const test = base.extend<ApiFixtures>({
     // A login of its own: the auth reset may have invalidated the test's token (#75)
     const token = await logIn(authApi);
     const failures: string[] = [];
-    for (const { name, confirmed, id } of sent) {
-      // A message the test deleted itself is not the environment's doing
-      const deletedByTest = id !== undefined && messageApi.hasDeleted(id);
+    for (const { name, confirmed } of sent) {
       const find = async () => {
         const { messages } = await expectJson(await messageApi.list(token), 200, messageListSchema);
         return messages.filter((m) => m.name === name).map((m) => m.id);
       };
       failures.push(
-        ...(await deleteFoundAgain(
-          testInfo,
-          `Message from "${name}"`,
-          confirmed && !deletedByTest,
-          find,
-          (id) => messageApi.delete(id, token),
+        ...(await deleteFoundAgain(testInfo, `Message from "${name}"`, confirmed, find, (id) =>
+          messageApi.delete(id, token),
         )),
       );
     }

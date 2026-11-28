@@ -1,12 +1,11 @@
 import { expectFound, expectJson, expectStatus } from '../../src/api/expect-json.ts';
 import {
-  MessageApi,
   messageErrorsSchema,
   messageListSchema,
   messageSchema,
 } from '../../src/api/message-api.ts';
 import { successSchema } from '../../src/api/schemas.ts';
-import { newMessage } from '../../src/data/factories.ts';
+import { NEVER_ASSIGNED_ID, newMessage } from '../../src/data/factories.ts';
 import { expect, knownIssue, test } from '../fixtures.ts';
 
 test.describe('POST /ui-api/message', () => {
@@ -85,32 +84,26 @@ test.describe('GET /ui-api/message/{id}', () => {
     expect(body).toMatchObject(message);
   });
 
-  test(
-    'a deleted message is not found',
-    knownIssue('KI-10'),
-    async ({ messageApi, deleteMessageAfterTest, adminToken }) => {
-      // The 500 takes about 31 s (part of KI-10). Without the extra time the
-      // test would time out, a failure that proves nothing about the bug.
-      test.slow();
-      const id = await sendMessage(messageApi, deleteMessageAfterTest, adminToken);
-      await expectJson(await messageApi.delete(id, adminToken), 200, successSchema);
+  test('an unknown id is not found', knownIssue('KI-10'), async ({ messageApi, adminToken }) => {
+    // The 500 takes about 31 s (part of KI-10). Without the extra time the
+    // test would time out, a failure that proves nothing about the bug.
+    test.slow();
 
-      test.fail();
-      await expectStatus(await messageApi.get(id, adminToken), 404);
-    },
-  );
+    test.fail();
+    await expectStatus(await messageApi.get(NEVER_ASSIGNED_ID, adminToken), 404);
+  });
 });
 
 test.describe('DELETE /ui-api/message/{id}', () => {
   test(
-    'a deleted message is not found',
+    'answers an unknown id with 404, 200 or 204',
     knownIssue('KI-10'),
-    async ({ messageApi, deleteMessageAfterTest, adminToken }) => {
-      const id = await sendMessage(messageApi, deleteMessageAfterTest, adminToken);
-      await expectJson(await messageApi.delete(id, adminToken), 200, successSchema);
-
+    async ({ messageApi, adminToken }) => {
       test.fail();
-      await expectStatus(await messageApi.delete(id, adminToken), 404);
+      // A fix may answer 404 (Google AIP-135) or a success with no effect
+      // (Microsoft REST API guidelines: 204), since RFC 9110 lets a repeated
+      // DELETE's response differ: only the server error is the bug
+      await expectStatus(await messageApi.delete(NEVER_ASSIGNED_ID, adminToken), [404, 200, 204]);
     },
   );
 
@@ -118,7 +111,16 @@ test.describe('DELETE /ui-api/message/{id}', () => {
     'rejects an invalidated token with 401 or 403',
     knownIssue('KI-11'),
     async ({ messageApi, deleteMessageAfterTest, adminToken, invalidatedToken }) => {
-      const id = await sendMessage(messageApi, deleteMessageAfterTest, adminToken);
+      const message = newMessage();
+      const sent = deleteMessageAfterTest(message.name);
+      await expectJson(await messageApi.create(message), 200, successSchema);
+      sent();
+      const { messages } = await expectJson(
+        await messageApi.list(adminToken),
+        200,
+        messageListSchema,
+      );
+      const { id } = expectFound(messages, (m) => m.name === message.name, message.name);
 
       test.fail();
       // Status only, and either one: a fix that passes on the message service's
@@ -127,18 +129,3 @@ test.describe('DELETE /ui-api/message/{id}', () => {
     },
   );
 });
-
-/** Sends a message deleted after the test and returns its id, found by the unique sender name. */
-async function sendMessage(
-  messageApi: MessageApi,
-  deleteMessageAfterTest: (name: string) => (id?: number) => void,
-  token: string,
-): Promise<number> {
-  const message = newMessage();
-  const sent = deleteMessageAfterTest(message.name);
-  await expectJson(await messageApi.create(message), 200, successSchema);
-  const { messages } = await expectJson(await messageApi.list(token), 200, messageListSchema);
-  const { id } = expectFound(messages, (m) => m.name === message.name, message.name);
-  sent(id);
-  return id;
-}
