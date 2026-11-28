@@ -59,9 +59,23 @@ export class BookingApi {
     return this.request.get(`/ui-api/booking/${String(bookingid)}`, { headers: authCookie(token) });
   }
 
-  delete(bookingid: number, token: string): Promise<APIResponse> {
-    return this.request.delete(`/ui-api/booking/${String(bookingid)}`, {
+  async delete(bookingid: number, token: string): Promise<APIResponse> {
+    const response = await this.request.delete(`/ui-api/booking/${String(bookingid)}`, {
       headers: authCookie(token),
     });
+    if (response.ok()) {
+      this.deleted.add(bookingid);
+    }
+    return response;
   }
+
+  /**
+   * Whether this client deleted the booking: tells a test's own delete from
+   * one by the shared environment or another user.
+   */
+  hasDeleted(bookingid: number): boolean {
+    return this.deleted.has(bookingid);
+  }
+
+  private readonly deleted = new Set<number>();
 }

@@ -70,9 +70,11 @@ type ApiFixtures = {
    * leave data behind in silence. In a test that passed it is a `cleanup`
    * annotation; in one that did not end as expected, an Environment: error,
    * as for a vanished room (#83). An unconfirmed item not found is the
-   * normal end of a refused request, and is not reported.
+   * normal end of a refused request, and is not reported. Pass the id the
+   * app returned, when there is one: a booking the test then deleted itself
+   * with `bookingApi` is not reported either.
    */
-  deleteBookingAfterTest: (booking: NewBooking) => () => void;
+  deleteBookingAfterTest: (booking: NewBooking) => (bookingid?: number) => void;
   /**
    * Deletes the messages with this unique sender name after the test. Call
    * it before sending; call the function it returns once the app confirmed
@@ -269,16 +271,18 @@ export const test = base.extend<ApiFixtures>({
     use,
     testInfo,
   ) => {
-    const requested: { booking: NewBooking; confirmed: boolean }[] = [];
+    const requested: { booking: NewBooking; confirmed: boolean; bookingid?: number | undefined }[] =
+      [];
     await use((booking) => {
-      const entry = { booking, confirmed: false };
+      const entry: (typeof requested)[number] = { booking, confirmed: false };
       requested.push(entry);
       const messageSent =
         booking.email !== undefined && booking.phone !== undefined
           ? deleteMessageAfterTest(bookingMessageName(booking))
           : undefined;
-      return () => {
+      return (bookingid) => {
         entry.confirmed = true;
+        entry.bookingid = bookingid;
         messageSent?.();
       };
     });
@@ -291,7 +295,10 @@ export const test = base.extend<ApiFixtures>({
     for (const {
       booking: { roomid, lastname },
       confirmed,
+      bookingid,
     } of requested) {
+      // A booking the test deleted itself is not the environment's doing
+      const deletedByTest = bookingid !== undefined && bookingApi.hasDeleted(bookingid);
       const find = async () => {
         const listed = await expectJson(
           await bookingApi.listByRoom(roomid, token),
@@ -304,7 +311,7 @@ export const test = base.extend<ApiFixtures>({
         ...(await deleteFoundAgain(
           testInfo,
           `Booking of guest "${lastname}" in room ${String(roomid)}`,
-          confirmed,
+          confirmed && !deletedByTest,
           find,
           (id) => bookingApi.delete(id, token),
         )),
@@ -313,10 +320,13 @@ export const test = base.extend<ApiFixtures>({
     throwIfAny(failures);
   },
   createBooking: async ({ bookingApi, adminToken, deleteBookingAfterTest }, use) => {
+    // Earlier bookings of the test let a refusal tell a booking reset apart (#91)
+    const createdBefore: Awaited<ReturnType<typeof createBookingOrExplain>>[] = [];
     await use(async (booking) => {
       const created = deleteBookingAfterTest(booking);
-      const body = await createBookingOrExplain(bookingApi, booking, adminToken);
-      created();
+      const body = await createBookingOrExplain(bookingApi, booking, adminToken, createdBefore);
+      created(body.bookingid);
+      createdBefore.push(body);
       return body;
     });
   },
