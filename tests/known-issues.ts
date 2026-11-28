@@ -16,6 +16,8 @@ export const knownIssueTitles = {
   'KI-7': 'unknown room id returns 500',
   'KI-8': 'a stored booking is refused with 409',
   'KI-9': 'room delete with an invalidated token returns 500',
+  'KI-10': 'unknown booking or message id returns 500',
+  'KI-11': 'booking or message delete with an invalidated token returns 500',
 } as const;
 
 export type KnownIssueId = keyof typeof knownIssueTitles;

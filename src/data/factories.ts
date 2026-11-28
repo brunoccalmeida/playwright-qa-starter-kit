@@ -82,3 +82,13 @@ export function newMessage(): NewMessage {
     description: 'Is there parking available near the hotel? Thanks!',
   };
 }
+
+/**
+ * An id no booking or message ever gets: the largest Java int, which the
+ * services' `{id:[0-9]*}` routes still parse, while their auto-increment
+ * ids restart at 1 on every reset of the shared environment. A test that
+ * needs a missing item asks for this id instead of deleting one of its own
+ * twice, so it can never touch data a reset gave the same id (#93). One
+ * more overflows the int and fails for another reason.
+ */
+export const NEVER_ASSIGNED_ID = 2_147_483_647;

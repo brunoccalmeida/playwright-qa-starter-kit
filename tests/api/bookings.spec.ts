@@ -3,7 +3,13 @@ import { BookingApi, bookingListSchema, bookingSchema } from '../../src/api/book
 import { createBookingOrExplain, SAME_GUEST } from '../../src/api/create-booking.ts';
 import { expectJson, expectStatus } from '../../src/api/expect-json.ts';
 import { errorListSchema, errorSchema } from '../../src/api/schemas.ts';
-import { futureStay, newBooking, newGuestBooking, stayAfter } from '../../src/data/factories.ts';
+import {
+  futureStay,
+  NEVER_ASSIGNED_ID,
+  newBooking,
+  newGuestBooking,
+  stayAfter,
+} from '../../src/data/factories.ts';
 import { expect, knownIssue, test } from '../fixtures.ts';
 
 test.describe('POST /ui-api/booking', () => {
@@ -271,4 +277,31 @@ test.describe('GET /ui-api/booking/{id}', () => {
     const body = await expectJson(response, 200, bookingSchema);
     expect(body).toEqual(created);
   });
+});
+
+test.describe('DELETE /ui-api/booking/{id}', () => {
+  test(
+    'answers an unknown id with 404, 200 or 204',
+    knownIssue('KI-10'),
+    async ({ bookingApi, adminToken }) => {
+      test.fail();
+      // A fix may answer 404 (Google AIP-135) or a success with no effect
+      // (Microsoft REST API guidelines: 204), since RFC 9110 lets a repeated
+      // DELETE's response differ: only the server error is the bug
+      await expectStatus(await bookingApi.delete(NEVER_ASSIGNED_ID, adminToken), [404, 200, 204]);
+    },
+  );
+
+  test(
+    'rejects an invalidated token with 401 or 403',
+    knownIssue('KI-11'),
+    async ({ bookingApi, createBooking, room, invalidatedToken }) => {
+      const created = await createBooking(newBooking(room.roomid, futureStay()));
+
+      test.fail();
+      // Status only, and either one: a fix that passes on the booking service's
+      // empty 403, or answers 401 as without a token, must be reported
+      await expectStatus(await bookingApi.delete(created.bookingid, invalidatedToken), [401, 403]);
+    },
+  );
 });

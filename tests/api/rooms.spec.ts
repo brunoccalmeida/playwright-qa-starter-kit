@@ -1,8 +1,6 @@
-import { tokenResponseSchema } from '../../src/api/auth-api.ts';
 import { expectFound, expectJson, expectStatus } from '../../src/api/expect-json.ts';
 import { roomListSchema, roomSchema } from '../../src/api/room-api.ts';
 import { errorListSchema, successSchema } from '../../src/api/schemas.ts';
-import { adminCredentials } from '../../src/config/env.ts';
 import { futureStay, newBooking, newRoom, stayAfter } from '../../src/data/factories.ts';
 import { expect, knownIssue, test } from '../fixtures.ts';
 
@@ -116,21 +114,11 @@ test.describe('DELETE /ui-api/room/{id}', () => {
   test(
     'rejects an invalidated token with 401 or 403',
     knownIssue('KI-9'),
-    async ({ authApi, roomApi, room }) => {
-      // A login of its own: invalidating adminToken would also break the
-      // room's cleanup, which deletes with it
-      const { token } = await expectJson(
-        await authApi.login(adminCredentials),
-        200,
-        tokenResponseSchema,
-      );
-      await expectStatus(await authApi.serviceLogout(token), 200);
-      await expectStatus(await authApi.validate(token), 403);
-
+    async ({ roomApi, room, invalidatedToken }) => {
       test.fail();
       // Status only, and either one: a fix that passes on the room service's
       // empty 403, or answers 401 as without a token, must be reported
-      await expectStatus(await roomApi.delete(room.roomid, token), [401, 403]);
+      await expectStatus(await roomApi.delete(room.roomid, invalidatedToken), [401, 403]);
     },
   );
 
