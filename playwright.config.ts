@@ -7,9 +7,16 @@ import { env } from './src/config/env.ts';
 const redactingReporter = fileURLToPath(
   new URL('./src/reporting/redacting-reporter.ts', import.meta.url),
 );
+// A command run by a Claude Code tool (CLAUDE_CODE_CHILD_SESSION, set in the
+// commands its tools spawn: code.claude.com/docs/en/env-vars): dot, one
+// character per test and only the failures in full, because the agent pays
+// for every line it reads. Anyone else: list, one line per test.
+// scripts/check-agent-output.ts holds this.
 const outputReporters: ReporterDescription[] = env.CI
   ? [['github'], ['list'], ['blob']]
-  : [['list']];
+  : env.CLAUDE_CODE_CHILD_SESSION !== undefined
+    ? [['dot']]
+    : [['list']];
 
 export default defineConfig({
   testDir: './tests',
