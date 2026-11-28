@@ -15,6 +15,9 @@ const envSchema = z.object({
   ADMIN_USERNAME: z.string().min(1),
   ADMIN_PASSWORD: z.string().min(1),
   CI: z.stringbool().default(false),
+  // Set by Claude Code in the commands its tools run (playwright.config.ts).
+  // Its presence is the signal, not its value (seen: 1), which Claude Code owns
+  CLAUDE_CODE_CHILD_SESSION: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);
