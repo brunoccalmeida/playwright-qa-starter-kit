@@ -19,12 +19,16 @@ export const SAME_GUEST = ' (same guest as the request)';
  * room holds at that moment: the app answers a generic 409, and on the shared
  * environment a new room can inherit bookings from an older room with the same
  * id (see the `room` fixture). A slow refusal while the room holds this guest's
- * booking points to the app retrying a POST it had stored (#54).
+ * booking points to the app retrying a POST it had stored (#54). A booking
+ * from `createdBefore` (made earlier in the test) that the room no longer
+ * holds points to the environment: a booking reset deletes every booking and
+ * restarts ids at 1 (#91).
  */
 export async function createBookingOrExplain(
   api: BookingApi,
   booking: NewBooking,
   token: string,
+  createdBefore: readonly Booking[] = [],
 ): Promise<Booking> {
   const started = performance.now();
   const response = await api.create(booking);
@@ -37,7 +41,7 @@ export async function createBookingOrExplain(
         `Body: ${await response.text()}`,
         `Requested: room ${String(roomid)}, ${bookingdates.checkin} to ${bookingdates.checkout}`,
         `Refused after ${String(elapsed)} ms`,
-        await describeRoomBookings(api, booking, token),
+        await describeRoomBookings(api, booking, token, createdBefore),
       ].join('\n'),
     );
   }
@@ -53,6 +57,7 @@ async function describeRoomBookings(
   api: BookingApi,
   { roomid, firstname, lastname }: NewBooking,
   token: string,
+  createdBefore: readonly Booking[],
 ): Promise<string> {
   const title = `Bookings of room ${String(roomid)} now`;
   let response: APIResponse;
@@ -74,5 +79,15 @@ async function describeRoomBookings(
       `  #${String(listed.bookingid)}: ${listed.bookingdates.checkin} to ${listed.bookingdates.checkout}` +
       (listed.firstname === firstname && listed.lastname === lastname ? SAME_GUEST : ''),
   );
-  return [`${title} (${String(lines.length)}):`, ...lines].join('\n');
+  const listedIds = new Set(parsed.data.bookings.map((listed) => listed.bookingid));
+  const gone = createdBefore
+    .filter((earlier) => earlier.roomid === roomid && !listedIds.has(earlier.bookingid))
+    .map(
+      (earlier) =>
+        `Environment: booking #${String(earlier.bookingid)}, created in this test for room ` +
+        `${String(roomid)}, is gone: the shared environment's booking reset (or a restart of ` +
+        `the booking service) deletes every booking and restarts ids at 1, so this refusal ` +
+        `may be about data that is not the test's.`,
+    );
+  return [`${title} (${String(lines.length)}):`, ...lines, ...gone].join('\n');
 }

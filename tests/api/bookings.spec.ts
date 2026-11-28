@@ -96,6 +96,33 @@ test.describe('POST /ui-api/booking', () => {
     expect(failure).not.toContain(booking.lastname);
   });
 
+  // A booking reset (or a restart of the booking service) deletes every
+  // booking and restarts ids at 1, so a refusal can be about data that is not
+  // the test's (#91): deleting one of the test's bookings stands in for it
+  test('names the environment when a booking the test created is gone', async ({
+    bookingApi,
+    createBooking,
+    room,
+    adminToken,
+  }) => {
+    const stay = futureStay(3);
+    const kept = await createBooking(newBooking(room.roomid, stay));
+    const gone = await createBooking(newBooking(room.roomid, stayAfter(stay, 2)));
+    await expectStatus(await bookingApi.delete(gone.bookingid, adminToken), 200);
+
+    const failure = await createBooking(newBooking(room.roomid, stay)).then(
+      () => 'created',
+      (error: unknown) => String(error),
+    );
+
+    expect(failure).toContain('HTTP 409');
+    expect(failure).toContain(
+      `Environment: booking #${String(gone.bookingid)}, created in this test for room ` +
+        `${String(room.roomid)}, is gone`,
+    );
+    expect(failure).not.toContain(`booking #${String(kept.bookingid)}, created in this test`);
+  });
+
   test('keeps the refusal and hides the token when the room cannot be listed', async ({
     request,
     createBooking,

@@ -313,10 +313,13 @@ export const test = base.extend<ApiFixtures>({
     throwIfAny(failures);
   },
   createBooking: async ({ bookingApi, adminToken, deleteBookingAfterTest }, use) => {
+    // Earlier bookings of the test let a refusal tell a booking reset apart (#91)
+    const createdBefore: Awaited<ReturnType<typeof createBookingOrExplain>>[] = [];
     await use(async (booking) => {
       const created = deleteBookingAfterTest(booking);
-      const body = await createBookingOrExplain(bookingApi, booking, adminToken);
+      const body = await createBookingOrExplain(bookingApi, booking, adminToken, createdBefore);
       created();
+      createdBefore.push(body);
       return body;
     });
   },
