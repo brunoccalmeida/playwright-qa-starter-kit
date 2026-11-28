@@ -28,6 +28,7 @@ export class AuthApi {
   }
 
   logout(token: string): Promise<APIResponse> {
+    this.loggedOut.add(token);
     return this.request.post('/ui-api/auth/logout', { data: { token } });
   }
 
@@ -38,6 +39,18 @@ export class AuthApi {
    * Used to invalidate a token, which the UI API's logout does not do (KI-3).
    */
   serviceLogout(token: string): Promise<APIResponse> {
+    this.loggedOut.add(token);
     return this.request.post('/api/auth/logout', { data: { token } });
   }
+
+  /**
+   * Whether this client logged the token out: a token invalidated by the
+   * test itself is not the auth reset's doing. Either logout counts, so a
+   * fix of KI-3 is not taken for a reset.
+   */
+  hasLoggedOut(token: string): boolean {
+    return this.loggedOut.has(token);
+  }
+
+  private readonly loggedOut = new Set<string>();
 }

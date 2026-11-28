@@ -23,7 +23,16 @@ type ApiFixtures = {
   roomApi: RoomApi;
   bookingApi: BookingApi;
   messageApi: MessageApi;
-  /** A fresh admin token per test: logging out in one test cannot affect another. */
+  /**
+   * A fresh admin token per test: logging out in one test cannot affect
+   * another. If the test does not end as expected and the token no longer
+   * validates, although the test did not log it out, the teardown adds an
+   * Environment: error and reports the test as failed: the auth reset
+   * invalidated it, and the UI API's plain 403 or 500 does not say so (#101).
+   * This teardown runs after the others that use the token, so the reset may
+   * also have come after the body: failing a known issue then is a rare false
+   * red, preferred to a reset's 500 passing as the bug.
+   */
   adminToken: string;
   /**
    * An admin token logged out through the auth service, which the UI API's
@@ -116,8 +125,27 @@ export const test = base.extend<ApiFixtures>({
   messageApi: async ({ request }, use) => {
     await use(new MessageApi(request));
   },
-  adminToken: async ({ authApi }, use) => {
-    await use(await logIn(authApi));
+  adminToken: async ({ authApi }, use, testInfo) => {
+    const token = await logIn(authApi);
+    await use(token);
+    // A token the test logged out itself is not the environment's doing
+    if (endedAsExpected(testInfo) || authApi.hasLoggedOut(token)) {
+      return;
+    }
+    if ((await authApi.validate(token)).status() === 403) {
+      // As for a vanished room: a lost session can make a known issue's
+      // assertion fail for a reason unrelated to the bug (#78)
+      testInfo.expectedStatus = 'passed';
+      throw new Error(
+        `Environment: the test's admin token was invalidated during the test or its teardown, ` +
+          `and not by the test: the auth service's scheduled reset deletes every token. The UI ` +
+          `API then answers admin calls with a plain error instead of 401 (probed in #101: 403 ` +
+          `to read a booking, 500 to list a room's bookings or to delete). If the test's error ` +
+          `is one of these, the cause is the environment, not the app; if not, the reset came ` +
+          `after it and this error is the only one to ignore. See "Test environment limit" in ` +
+          `docs/KNOWN_ISSUES.md.`,
+      );
+    }
   },
   invalidatedToken: async ({ authApi }, use) => {
     const token = await logIn(authApi);
@@ -266,17 +294,20 @@ export const test = base.extend<ApiFixtures>({
     if (sent.length === 0) {
       return;
     }
-    // A login of its own: the auth reset may have invalidated the test's token (#75)
-    const token = await logIn(authApi);
+    const asAdmin = await teardownLogin(authApi, testInfo);
     const failures: string[] = [];
     for (const { name, confirmed } of sent) {
       const find = async () => {
-        const { messages } = await expectJson(await messageApi.list(token), 200, messageListSchema);
+        const { messages } = await expectJson(
+          await asAdmin((token) => messageApi.list(token)),
+          200,
+          messageListSchema,
+        );
         return messages.filter((m) => m.name === name).map((m) => m.id);
       };
       failures.push(
         ...(await deleteFoundAgain(testInfo, `Message from "${name}"`, confirmed, find, (id) =>
-          messageApi.delete(id, token),
+          asAdmin((token) => messageApi.delete(id, token)),
         )),
       );
     }
@@ -305,8 +336,7 @@ export const test = base.extend<ApiFixtures>({
     if (requested.length === 0) {
       return;
     }
-    // A login of its own: the auth reset may have invalidated the test's token (#75)
-    const token = await logIn(authApi);
+    const asAdmin = await teardownLogin(authApi, testInfo);
     const failures: string[] = [];
     for (const {
       booking: { roomid, lastname },
@@ -317,7 +347,7 @@ export const test = base.extend<ApiFixtures>({
       const deletedByTest = bookingid !== undefined && bookingApi.hasDeleted(bookingid);
       const find = async () => {
         const listed = await expectJson(
-          await bookingApi.listByRoom(roomid, token),
+          await asAdmin((token) => bookingApi.listByRoom(roomid, token)),
           200,
           bookingListSchema,
         );
@@ -329,7 +359,7 @@ export const test = base.extend<ApiFixtures>({
           `Booking of guest "${lastname}" in room ${String(roomid)}`,
           confirmed && !deletedByTest,
           find,
-          (id) => bookingApi.delete(id, token),
+          (id) => asAdmin((token) => bookingApi.delete(id, token)),
         )),
       );
     }
@@ -393,6 +423,35 @@ async function logIn(authApi: AuthApi): Promise<string> {
     tokenResponseSchema,
   );
   return token;
+}
+
+/**
+ * A login of the teardown's own: the auth reset may have invalidated the
+ * test's token (#75). The reset can also come during the teardown, and
+ * the UI API then answers a plain 500 or 403, not 401 (#101). So a failed
+ * call whose token no longer validates is made once more with a new login,
+ * noted as a `cleanup` annotation: the test's data would otherwise stay in
+ * the shared environment. A failure with a valid token is returned as is.
+ */
+async function teardownLogin(
+  authApi: AuthApi,
+  testInfo: TestInfo,
+): Promise<(call: (token: string) => Promise<APIResponse>) => Promise<APIResponse>> {
+  let token = await logIn(authApi);
+  return async (call) => {
+    const response = await call(token);
+    if (response.ok() || (await authApi.validate(token)).status() !== 403) {
+      return response;
+    }
+    token = await logIn(authApi);
+    testInfo.annotations.push({
+      type: 'cleanup',
+      description:
+        `Environment: the teardown's admin token was invalidated (the auth service's ` +
+        `scheduled reset deletes every token); ${response.url()} was called again with a new login.`,
+    });
+    return call(token);
+  };
 }
 
 /**
