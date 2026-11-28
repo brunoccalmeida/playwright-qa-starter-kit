@@ -2,8 +2,9 @@
 // Fast subset of `npm run check` for the pre-commit hook (.husky/pre-commit):
 // lint and format of the staged files, and the type check of the whole
 // project, since a change can break the types of a file that is not staged.
-// Check only, no --fix: the commit holds exactly what was staged. CI still
-// runs the full `npm run check`.
+// tsc reads the working tree, so a type error in an unstaged file also
+// blocks the commit. Check only, no --fix: the commit holds exactly what was
+// staged. CI still runs the full `npm run check`.
 
 /** @type {import('lint-staged').Configuration} */
 export default {

@@ -39,7 +39,7 @@ npx playwright install chromium firefox
 npm run test:e2e  # browser tests (Chromium and Firefox)
 ```
 
-`npm ci` also installs a pre-commit hook ([husky](https://typicode.github.io/husky/)) that runs a fast subset of `npm run check` with [lint-staged](https://github.com/lint-staged/lint-staged) ([config](lint-staged.config.mjs)): ESLint and the Prettier check on the staged files, and the type check of the whole project. It only checks, so the commit holds exactly what was staged; fix with `npm run format` or by hand and stage again. CI still runs the full `npm run check`, so `git commit --no-verify` skips the hook but not the gate.
+`npm ci` also installs a pre-commit hook ([husky](https://typicode.github.io/husky/)) that runs a fast subset of `npm run check` with [lint-staged](https://github.com/lint-staged/lint-staged) ([config](lint-staged.config.mjs)): ESLint and the Prettier check on the staged files, and the type check of the whole project (which reads the working tree, so a type error in an unstaged file blocks the commit too). It only checks, so the commit holds exactly what was staged; fix with `npm run format` or by hand and stage again. CI still runs the full `npm run check`, so `git commit --no-verify` skips the hook but not the gate.
 
 Configuration comes from environment variables ([.env.example](.env.example)), validated at startup by [src/config/env.ts](src/config/env.ts): a missing or invalid variable stops the run with a message naming it. Variables set in the shell take precedence over `.env`.
 
