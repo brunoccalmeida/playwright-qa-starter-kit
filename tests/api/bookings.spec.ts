@@ -2,7 +2,7 @@ import type { APIResponse } from '@playwright/test';
 import { BookingApi, bookingListSchema, bookingSchema } from '../../src/api/booking-api.ts';
 import { createBookingOrExplain, SAME_GUEST } from '../../src/api/create-booking.ts';
 import { expectJson, expectStatus } from '../../src/api/expect-json.ts';
-import { errorListSchema, errorSchema } from '../../src/api/schemas.ts';
+import { errorListSchema, errorSchema, successSchema } from '../../src/api/schemas.ts';
 import { futureStay, newBooking, newGuestBooking, stayAfter } from '../../src/data/factories.ts';
 import { expect, knownIssue, test } from '../fixtures.ts';
 
@@ -271,4 +271,31 @@ test.describe('GET /ui-api/booking/{id}', () => {
     const body = await expectJson(response, 200, bookingSchema);
     expect(body).toEqual(created);
   });
+});
+
+test.describe('DELETE /ui-api/booking/{id}', () => {
+  test(
+    'a deleted booking is not found',
+    knownIssue('KI-10'),
+    async ({ bookingApi, createBooking, room, adminToken }) => {
+      const created = await createBooking(newBooking(room.roomid, futureStay()));
+      await expectJson(await bookingApi.delete(created.bookingid, adminToken), 200, successSchema);
+
+      test.fail();
+      await expectStatus(await bookingApi.delete(created.bookingid, adminToken), 404);
+    },
+  );
+
+  test(
+    'rejects an invalidated token with 401 or 403',
+    knownIssue('KI-11'),
+    async ({ bookingApi, createBooking, room, invalidatedToken }) => {
+      const created = await createBooking(newBooking(room.roomid, futureStay()));
+
+      test.fail();
+      // Status only, and either one: a fix that passes on the booking service's
+      // empty 403, or answers 401 as without a token, must be reported
+      await expectStatus(await bookingApi.delete(created.bookingid, invalidatedToken), [401, 403]);
+    },
+  );
 });

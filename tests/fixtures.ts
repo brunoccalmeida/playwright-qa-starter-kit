@@ -7,7 +7,7 @@ import {
   type NewBooking,
 } from '../src/api/booking-api.ts';
 import { createBookingOrExplain } from '../src/api/create-booking.ts';
-import { expectFound, expectJson } from '../src/api/expect-json.ts';
+import { expectFound, expectJson, expectStatus } from '../src/api/expect-json.ts';
 import { MessageApi, messageListSchema } from '../src/api/message-api.ts';
 import { RoomApi, roomListSchema, type Room } from '../src/api/room-api.ts';
 import { successSchema } from '../src/api/schemas.ts';
@@ -23,6 +23,12 @@ type ApiFixtures = {
   messageApi: MessageApi;
   /** A fresh admin token per test: logging out in one test cannot affect another. */
   adminToken: string;
+  /**
+   * An admin token logged out through the auth service, which the UI API's
+   * logout does not do (KI-3). A login of its own: invalidating adminToken
+   * would also break the room's cleanup, which deletes with it (#80).
+   */
+  invalidatedToken: string;
   /**
    * A room of the test's own: no other test books it, so booking rules
    * (overlap, availability) do not depend on other tests. It may not be
@@ -78,9 +84,10 @@ type ApiFixtures = {
   /**
    * Deletes the messages with this unique sender name after the test. Call
    * it before sending; call the function it returns once the app confirmed
-   * the message (see `deleteBookingAfterTest`).
+   * the message, with its id when the test knows it (see
+   * `deleteBookingAfterTest`).
    */
-  deleteMessageAfterTest: (name: string) => () => void;
+  deleteMessageAfterTest: (name: string) => (id?: number) => void;
   /** Creates a booking the test needs; a refusal explains the state of the room. */
   createBooking: (booking: NewBooking) => ReturnType<typeof createBookingOrExplain>;
   /**
@@ -108,6 +115,12 @@ export const test = base.extend<ApiFixtures>({
   },
   adminToken: async ({ authApi }, use) => {
     await use(await logIn(authApi));
+  },
+  invalidatedToken: async ({ authApi }, use) => {
+    const token = await logIn(authApi);
+    await expectStatus(await authApi.serviceLogout(token), 200);
+    await expectStatus(await authApi.validate(token), 403);
+    await use(token);
   },
   deleteRoomAfterTest: async ({ authApi, roomApi, adminToken }, use, testInfo) => {
     const roomNames: string[] = [];
@@ -239,12 +252,13 @@ export const test = base.extend<ApiFixtures>({
     }
   },
   deleteMessageAfterTest: async ({ authApi, messageApi }, use, testInfo) => {
-    const sent: { name: string; confirmed: boolean }[] = [];
+    const sent: { name: string; confirmed: boolean; id?: number | undefined }[] = [];
     await use((name) => {
-      const message = { name, confirmed: false };
+      const message: (typeof sent)[number] = { name, confirmed: false };
       sent.push(message);
-      return () => {
+      return (id) => {
         message.confirmed = true;
+        message.id = id;
       };
     });
     if (sent.length === 0) {
@@ -253,14 +267,20 @@ export const test = base.extend<ApiFixtures>({
     // A login of its own: the auth reset may have invalidated the test's token (#75)
     const token = await logIn(authApi);
     const failures: string[] = [];
-    for (const { name, confirmed } of sent) {
+    for (const { name, confirmed, id } of sent) {
+      // A message the test deleted itself is not the environment's doing
+      const deletedByTest = id !== undefined && messageApi.hasDeleted(id);
       const find = async () => {
         const { messages } = await expectJson(await messageApi.list(token), 200, messageListSchema);
         return messages.filter((m) => m.name === name).map((m) => m.id);
       };
       failures.push(
-        ...(await deleteFoundAgain(testInfo, `Message from "${name}"`, confirmed, find, (id) =>
-          messageApi.delete(id, token),
+        ...(await deleteFoundAgain(
+          testInfo,
+          `Message from "${name}"`,
+          confirmed && !deletedByTest,
+          find,
+          (id) => messageApi.delete(id, token),
         )),
       );
     }
