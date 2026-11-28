@@ -57,12 +57,16 @@ test.describe('POST /ui-api/auth/logout', () => {
     expect(body.success).toBe(true);
   });
 
-  test('invalidates the token', knownIssue('KI-3'), async ({ authApi, adminToken }) => {
-    await expectJson(await authApi.logout(adminToken), 200, logoutResponseSchema);
+  test(
+    'invalidates the token',
+    knownIssue('KI-3', /Expected HTTP 403, received 200/),
+    async ({ authApi, adminToken }) => {
+      await expectJson(await authApi.logout(adminToken), 200, logoutResponseSchema);
 
-    const response = await authApi.validate(adminToken);
+      const response = await authApi.validate(adminToken);
 
-    test.fail();
-    await expectJson(response, 403, errorSchema);
-  });
+      test.fail();
+      await expectJson(response, 403, errorSchema);
+    },
+  );
 });

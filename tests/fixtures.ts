@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from 'node:util';
 import { test as base, type APIResponse, type TestInfo } from '@playwright/test';
 import { AuthApi, tokenResponseSchema } from '../src/api/auth-api.ts';
 import {
@@ -13,6 +14,7 @@ import { RoomApi, roomListSchema, type Room } from '../src/api/room-api.ts';
 import { successSchema } from '../src/api/schemas.ts';
 import { adminCredentials } from '../src/config/env.ts';
 import { newRoom } from '../src/data/factories.ts';
+import { EXPECTED_ERROR } from './known-issues.ts';
 
 export { knownIssue } from './known-issues.ts';
 
@@ -94,7 +96,9 @@ type ApiFixtures = {
    * assertions that prove the bug, so a failure while arranging (session
    * gone, room wiped) is reported as a failure, not as the bug (#78). A
    * test tagged by knownIssue() that passes without that call would hide
-   * a forgotten marker: this fails it.
+   * a forgotten marker: this fails it. test.fail() accepts any failure, so
+   * it also fails a test whose error does not match knownIssue()'s
+   * expected error (#88).
    */
   knownIssueMarked: undefined;
 };
@@ -345,8 +349,10 @@ export const test = base.extend<ApiFixtures>({
   knownIssueMarked: [
     async ({}, use, testInfo) => {
       await use(undefined);
+      if (!testInfo.tags.includes('@known-issue')) {
+        return;
+      }
       if (
-        testInfo.tags.includes('@known-issue') &&
         testInfo.status === 'passed' &&
         !testInfo.annotations.some(({ type }) => type === 'fail')
       ) {
@@ -354,6 +360,26 @@ export const test = base.extend<ApiFixtures>({
           'This known-issue test passed without calling test.fail(): call it in the body, ' +
             'right before the assertions that prove the bug.',
         );
+      }
+      if (testInfo.status === 'failed' && testInfo.expectedStatus === 'failed') {
+        const expected = testInfo.annotations.find(({ type }) => type === EXPECTED_ERROR);
+        if (expected?.description === undefined) {
+          throw new Error(
+            'A @known-issue test must be declared with knownIssue(id, expectedError).',
+          );
+        }
+        const pattern = new RegExp(expected.description);
+        const messages = testInfo.errors.map((e) => stripVTControlCharacters(e.message ?? ''));
+        if (!messages.some((message) => pattern.test(message))) {
+          // A failure that is not the bug's evidence must not pass as the
+          // bug: expect a pass, as for a vanished room (see roomMissingError)
+          testInfo.expectedStatus = 'passed';
+          throw new Error(
+            `This known-issue test failed, but not with its expected error /${expected.description}/: ` +
+              'the failure above is not the evidence of the bug. Fix the test, or, if the app now ' +
+              'fails in another way, update the entry in docs/KNOWN_ISSUES.md and the expected error.',
+          );
+        }
       }
     },
     { auto: true },
