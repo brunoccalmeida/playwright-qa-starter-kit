@@ -201,17 +201,19 @@ test.describe('POST /ui-api/booking', () => {
   // KI-12: under concurrent creates the app can answer with another client's
   // booking while storing the requested one. Creating a decoy first and
   // answering with its response forces that state on the real app
+  type Decoy = { booking: NewBooking; answeredId: number };
   function answersWithDecoy(
-    base: BookingApi,
-    deleteBookingAfterTest: (booking: NewBooking) => unknown,
-    { storeRequested }: { storeRequested: boolean },
     request: APIRequestContext,
+    decoys: Decoy[],
+    { storeRequested }: { storeRequested: boolean },
   ): BookingApi {
+    const base = new BookingApi(request);
     return new (class extends BookingApi {
       override async create(booking: NewBooking): Promise<APIResponse> {
         const decoy = newBooking(booking.roomid, stayAfter(booking.bookingdates, 5));
-        deleteBookingAfterTest(decoy);
         const decoyResponse = await base.create(decoy);
+        const { bookingid } = await expectJson(decoyResponse, 201, bookingSchema);
+        decoys.push({ booking: decoy, answeredId: bookingid });
         if (storeRequested) {
           await expectStatus(await base.create(booking), 201);
         }
@@ -219,80 +221,86 @@ test.describe('POST /ui-api/booking', () => {
       }
     })(request);
   }
-
-  test('returns the requested booking when the app answers with another one (KI-12)', async ({
-    request,
-    deleteBookingAfterTest,
-    room,
-    adminToken,
-  }) => {
-    const booking = newBooking(room.roomid, futureStay());
-    deleteBookingAfterTest(booking);
-
-    const created = await createBookingOrExplain(
-      answersWithDecoy(
-        new BookingApi(request),
-        deleteBookingAfterTest,
-        { storeRequested: true },
-        request,
-      ),
-      booking,
-      adminToken,
-      [],
-      notesWorkaround(test.info(), 'KI-12'),
-    );
-
-    expect(created).toMatchObject({ roomid: booking.roomid, lastname: booking.lastname });
-    const { bookings } = await expectJson(
-      await new BookingApi(request).listByRoom(room.roomid, adminToken),
-      200,
-      bookingListSchema,
-    );
-    expect(bookings.find((b) => b.lastname === booking.lastname)?.bookingid).toBe(
-      created.bookingid,
-    );
-    const notes = test
-      .info()
-      .annotations.filter(({ type }) => type === KNOWN_ISSUE_WORKED_AROUND)
-      .map(({ description }) => description ?? '');
-    expect(notes).toHaveLength(1);
-    expect(notes[0]).toContain(`the requested booking is #${String(created.bookingid)}`);
-    expect(notes[0]).toContain(
-      'KNOWN_ISSUES.md#ki-12-a-create-can-answer-with-another-clients-record',
-    );
-    expect(notes[0]).not.toContain(booking.lastname);
+  // The fixtures (createBooking included) get the swapping client; the
+  // decoys are deleted by their unique names, as the app may swap them too
+  const swapped = test.extend<{ decoys: Decoy[] }>({
+    decoys: async ({ request, adminToken }, use) => {
+      const decoys: Decoy[] = [];
+      await use(decoys);
+      const api = new BookingApi(request);
+      for (const { booking } of decoys) {
+        const listed = await api.listByRoom(booking.roomid, adminToken);
+        const { bookings } = await expectJson(listed, 200, bookingListSchema);
+        for (const { bookingid } of bookings.filter((b) => b.lastname === booking.lastname)) {
+          await expectStatus(await api.delete(bookingid, adminToken), 200);
+        }
+      }
+    },
+    bookingApi: async ({ request, decoys }, use) => {
+      await use(answersWithDecoy(request, decoys, { storeRequested: true }));
+    },
   });
 
-  test('fails naming KI-12 when the app answers with another booking and the requested one is missing', async ({
-    request,
-    deleteBookingAfterTest,
-    room,
-    adminToken,
-  }) => {
-    const booking = newBooking(room.roomid, futureStay());
-    const notes: string[] = [];
+  swapped(
+    'returns the requested booking when the app answers with another one (KI-12)',
+    async ({ createBooking, bookingApi, decoys, room, adminToken }) => {
+      const booking = newBooking(room.roomid, futureStay());
 
-    const failure = await createBookingOrExplain(
-      answersWithDecoy(
-        new BookingApi(request),
-        deleteBookingAfterTest,
-        { storeRequested: false },
-        request,
-      ),
-      booking,
-      adminToken,
-      [],
-      (note) => notes.push(note),
-    ).then(
-      () => 'created',
-      (error: unknown) => String(error),
-    );
+      const created = await createBooking(booking);
 
-    expect(failure).toContain('KI-12');
-    expect(failure).toContain(`found 0 times in room ${String(room.roomid)}`);
-    expect(failure).not.toContain(booking.lastname);
-    expect(notes).toHaveLength(0);
-  });
+      expect(created).toMatchObject({ roomid: booking.roomid, lastname: booking.lastname });
+      const { bookings } = await expectJson(
+        await bookingApi.listByRoom(room.roomid, adminToken),
+        200,
+        bookingListSchema,
+      );
+      expect(bookings.find((b) => b.lastname === booking.lastname)?.bookingid).toBe(
+        created.bookingid,
+      );
+      expect(decoys).toHaveLength(1);
+      const [decoy] = decoys;
+      const notes = test
+        .info()
+        .annotations.filter(({ type }) => type === KNOWN_ISSUE_WORKED_AROUND)
+        .map(({ description }) => description ?? '');
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toContain(`answered with booking #${String(decoy?.answeredId)}`);
+      expect(notes[0]).toContain(`the requested booking is #${String(created.bookingid)}`);
+      expect(notes[0]).toContain(
+        'KNOWN_ISSUES.md#ki-12-a-create-can-answer-with-another-clients-record',
+      );
+      expect(notes[0]).not.toContain(booking.lastname);
+      expect(notes[0]).not.toContain(String(decoy?.booking.lastname));
+    },
+  );
+
+  swapped(
+    'fails naming KI-12 when the app answers with another booking and the requested one is missing',
+    async ({ request, decoys, room, adminToken }) => {
+      const booking = newBooking(room.roomid, futureStay());
+      const notes: string[] = [];
+
+      const failure = await createBookingOrExplain(
+        answersWithDecoy(request, decoys, { storeRequested: false }),
+        booking,
+        adminToken,
+        [],
+        (note) => notes.push(note),
+      ).then(
+        () => 'created',
+        (error: unknown) => String(error),
+      );
+
+      const [decoy] = decoys;
+      expect(failure).toContain(
+        `KI-12: POST /ui-api/booking answered 201 with booking #${String(decoy?.answeredId)}`,
+      );
+      expect(failure).toContain(`found 0 times in room ${String(room.roomid)}`);
+      expect(failure).not.toContain(booking.lastname);
+      expect(failure).not.toContain(String(decoy?.booking.lastname));
+      expect(notes).toHaveLength(0);
+    },
+  );
 
   test('rejects names outside the allowed length with 400', async ({ bookingApi, room }) => {
     const booking = { ...newBooking(room.roomid, futureStay()), firstname: 'Al', lastname: 'Bo' };

@@ -74,18 +74,31 @@ async function findRequested(
   answeredId: number,
   onKnownIssue: (note: string) => void,
 ): Promise<Booking> {
-  const { bookings } = await expectJson(
-    await api.listByRoom(booking.roomid, token),
-    200,
-    bookingListSchema,
-  );
-  const found = bookings.filter((listed) => isRequested(listed, booking));
+  const swapped =
+    `KI-12: POST /ui-api/booking answered 201 with booking #${String(answeredId)}, ` +
+    `which is not the requested one, and`;
+  let response: APIResponse;
+  try {
+    response = await api.listByRoom(booking.roomid, token);
+  } catch {
+    // Left out on purpose, as in describeRoomBookings: the call log carries the token
+    throw new Error(
+      `${swapped} room ${String(booking.roomid)} could not be listed (the request failed)`,
+    );
+  }
+  // Not expectJson: its error carries the raw body, other guests' names included
+  const parsed = bookingListSchema.safeParse(await response.json().catch(() => null));
+  if (!response.ok() || !parsed.success) {
+    throw new Error(
+      `${swapped} room ${String(booking.roomid)} could not be listed (HTTP ${String(response.status())})`,
+    );
+  }
+  const found = parsed.data.bookings.filter((listed) => isRequested(listed, booking));
   const [requested] = found;
   if (found.length !== 1 || requested === undefined) {
     throw new Error(
-      `KI-12: POST /ui-api/booking answered 201 with booking #${String(answeredId)}, ` +
-        `which is not the requested one, and the requested booking was found ` +
-        `${String(found.length)} times in room ${String(booking.roomid)}`,
+      `${swapped} the requested booking was found ${String(found.length)} times in room ` +
+        String(booking.roomid),
     );
   }
   onKnownIssue(
