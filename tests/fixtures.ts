@@ -14,7 +14,7 @@ import { RoomApi, roomListSchema, type Room } from '../src/api/room-api.ts';
 import { successSchema } from '../src/api/schemas.ts';
 import { adminCredentials } from '../src/config/env.ts';
 import { newRoom } from '../src/data/factories.ts';
-import { EXPECTED_ERROR } from './known-issues.ts';
+import { EXPECTED_ERROR, notesWorkaround } from './known-issues.ts';
 
 export { knownIssue } from './known-issues.ts';
 
@@ -365,12 +365,18 @@ export const test = base.extend<ApiFixtures>({
     }
     throwIfAny(failures);
   },
-  createBooking: async ({ bookingApi, adminToken, deleteBookingAfterTest }, use) => {
+  createBooking: async ({ bookingApi, adminToken, deleteBookingAfterTest }, use, testInfo) => {
     // Earlier bookings of the test let a refusal tell a booking reset apart (#91)
     const createdBefore: Awaited<ReturnType<typeof createBookingOrExplain>>[] = [];
     await use(async (booking) => {
       const created = deleteBookingAfterTest(booking);
-      const body = await createBookingOrExplain(bookingApi, booking, adminToken, createdBefore);
+      const body = await createBookingOrExplain(
+        bookingApi,
+        booking,
+        adminToken,
+        createdBefore,
+        notesWorkaround(testInfo, 'KI-12'),
+      );
       created(body.bookingid);
       createdBefore.push(body);
       return body;
