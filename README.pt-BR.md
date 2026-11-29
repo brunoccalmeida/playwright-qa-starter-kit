@@ -16,7 +16,7 @@ O app alvo é o [Restful Booker Platform](https://automationintesting.online), u
 ## Visão geral
 
 - **Testes:** 45 de API · 10 E2E, cada E2E no Chromium e no Firefox, contra um ambiente real compartilhado com outros testers
-- **Defeitos encontrados e acompanhados:** 11 abertos no app testado, [documentados](docs/KNOWN_ISSUES.md): 10 afirmados por um teste que avisa quando o defeito é corrigido, e 1 condição de corrida entre requisições simultâneas, que nenhum teste consegue forçar num ambiente compartilhado, mostrada por uma reprodução controlada e sinalizada no relatório sempre que a suíte a encontra; mais 1 [já corrigido pelo app e detectado pela suíte](docs/KNOWN_ISSUES.md#resolved-issues)
+- **Defeitos encontrados e acompanhados:** 11 abertos no app testado, [documentados](docs/KNOWN_ISSUES.md): 10 afirmados por um teste que avisa quando o defeito é corrigido, e 1 condição de corrida entre requisições simultâneas, que um teste só provocaria com carga pesada num ambiente compartilhado, mostrada por uma reprodução controlada e sinalizada no relatório sempre que a suíte a encontra; mais 1 [já corrigido pelo app e detectado pela suíte](docs/KNOWN_ISSUES.md#resolved-issues)
 - **Portões de qualidade:** a `main` só aceita pull request que passe em checagem estrita de tipos, lint, testes, auditoria de dependências (OSV-Scanner), varredura de segredos (gitleaks) e auditoria dos workflows (zizmor)
 - **Relatório ao vivo:** HTML, republicado a cada merge e toda noite: 📊 **[Ver o relatório de testes mais recente](https://brunoccalmeida.github.io/playwright-qa-starter-kit/)**
 - **Reaproveitável:** um [guia passo a passo](docs/ADAPTING.md) (em inglês) leva o kit para o app de um novo cliente
