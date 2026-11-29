@@ -1,4 +1,4 @@
-import type { TestDetails } from '@playwright/test';
+import type { TestDetails, TestInfo } from '@playwright/test';
 
 export const KNOWN_ISSUES =
   'https://github.com/brunoccalmeida/playwright-qa-starter-kit/blob/main/docs/KNOWN_ISSUES.md';
@@ -18,6 +18,7 @@ export const knownIssueTitles = {
   'KI-9': 'room delete with an invalidated token returns 500',
   'KI-10': 'unknown booking or message id returns 500',
   'KI-11': 'booking or message delete with an invalidated token returns 500',
+  'KI-12': "a create can answer with another client's record",
 } as const;
 
 export type KnownIssueId = keyof typeof knownIssueTitles;
@@ -64,5 +65,23 @@ export function knownIssue(id: KnownIssueId, expectedError: RegExp): TestDetails
       { type: 'issue', description: `${KNOWN_ISSUES}#${anchor(heading)}` },
       { type: EXPECTED_ERROR, description: expectedError.source },
     ],
+  };
+}
+
+/** The annotation of a test whose setup worked around a documented app bug. */
+export const KNOWN_ISSUE_WORKED_AROUND = 'Known issue worked around';
+
+/**
+ * Records, on the running test, that its support code hit a documented app
+ * bug and worked around it, with the link to the bug's entry: the report
+ * shows every occurrence, even on a test that passed (KI-12).
+ */
+export function notesWorkaround(testInfo: TestInfo, id: KnownIssueId): (note: string) => void {
+  const heading = [id, knownIssueTitles[id]].join(': ');
+  return (note) => {
+    testInfo.annotations.push({
+      type: KNOWN_ISSUE_WORKED_AROUND,
+      description: `${note}. See ${KNOWN_ISSUES}#${anchor(heading)}`,
+    });
   };
 }

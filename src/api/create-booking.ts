@@ -23,12 +23,17 @@ export const SAME_GUEST = ' (same guest as the request)';
  * from `createdBefore` (made earlier in the test) that the room no longer
  * holds points to the environment: a booking reset deletes every booking and
  * restarts ids at 1 (#91).
+ *
+ * A 201 can carry another client's booking while the requested one is stored
+ * (KI-12, concurrent creates): the requested booking is then found again by
+ * its unique last name, and `onKnownIssue` gets a note with both ids.
  */
 export async function createBookingOrExplain(
   api: BookingApi,
   booking: NewBooking,
   token: string,
-  createdBefore: readonly Booking[] = [],
+  createdBefore: readonly Booking[],
+  onKnownIssue: (note: string) => void,
 ): Promise<Booking> {
   const started = performance.now();
   const response = await api.create(booking);
@@ -45,7 +50,49 @@ export async function createBookingOrExplain(
       ].join('\n'),
     );
   }
-  return expectJson(response, 201, bookingSchema);
+  const answered = await expectJson(response, 201, bookingSchema);
+  if (isRequested(answered, booking)) {
+    return answered;
+  }
+  return findRequested(api, booking, token, answered.bookingid, onKnownIssue);
+}
+
+function isRequested(listed: Booking, { roomid, lastname, bookingdates }: NewBooking): boolean {
+  return (
+    listed.roomid === roomid &&
+    listed.lastname === lastname &&
+    listed.bookingdates.checkin === bookingdates.checkin &&
+    listed.bookingdates.checkout === bookingdates.checkout
+  );
+}
+
+/** Ids only, as in describeRoomBookings: the answered booking is someone else's. */
+async function findRequested(
+  api: BookingApi,
+  booking: NewBooking,
+  token: string,
+  answeredId: number,
+  onKnownIssue: (note: string) => void,
+): Promise<Booking> {
+  const { bookings } = await expectJson(
+    await api.listByRoom(booking.roomid, token),
+    200,
+    bookingListSchema,
+  );
+  const found = bookings.filter((listed) => isRequested(listed, booking));
+  const [requested] = found;
+  if (found.length !== 1 || requested === undefined) {
+    throw new Error(
+      `KI-12: POST /ui-api/booking answered 201 with booking #${String(answeredId)}, ` +
+        `which is not the requested one, and the requested booking was found ` +
+        `${String(found.length)} times in room ${String(booking.roomid)}`,
+    );
+  }
+  onKnownIssue(
+    `KI-12: POST /ui-api/booking answered with booking #${String(answeredId)}, another ` +
+      `client's; the requested booking is #${String(requested.bookingid)}, found by its unique name`,
+  );
+  return requested;
 }
 
 /**
