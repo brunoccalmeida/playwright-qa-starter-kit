@@ -24,7 +24,7 @@ export const knownIssueTitles = {
 export type KnownIssueId = keyof typeof knownIssueTitles;
 
 /** GitHub's heading anchor: lowercase, punctuation dropped, spaces to hyphens. */
-function anchor(heading: string): string {
+export function anchor(heading: string): string {
   return heading
     .toLowerCase()
     .replace(/[^\p{L}\p{N} -]/gu, '')
