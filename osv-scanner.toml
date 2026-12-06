@@ -1,7 +1,8 @@
 # Vulnerability exceptions for the `audit` job (OSV-Scanner).
 #
 # Policy: a known vulnerability fails the job. When a patched version exists,
-# pin it in package.json "overrides". Only when no fix is published, and only
+# refresh the lockfile if the parent's declared range admits it, else pin it
+# in package.json "overrides" (see README). Only when no fix is published, and only
 # if the vulnerable code is not exploitable here, add an exception below with:
 # - a reason that says why it is not exploitable in this repository;
 # - an effectiveUntil at most 30 days ahead (when it expires the job fails

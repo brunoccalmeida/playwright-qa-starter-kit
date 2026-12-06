@@ -262,8 +262,11 @@ jobs:
   # A job that calls a workflow takes no timeout-minutes.
   #
   # Policy: any known vulnerability fails the job. When a patched version
-  # exists, pin it in "overrides"; never `npm audit fix --force` (it can
-  # downgrade a major) nor continue-on-error. Only when no fix is published,
+  # exists inside the range the parent declares, refresh the lockfile
+  # (`npm update <package>`); only when the range excludes it, pin it in
+  # "overrides" and drop the pin once the range includes it (an exact pin
+  # rots: #107). Never `npm audit fix --force` (it can downgrade a major)
+  # nor continue-on-error. Only when no fix is published,
   # a time-boxed exception in osv-scanner.toml (rules in that file).
   audit:
     permissions:
