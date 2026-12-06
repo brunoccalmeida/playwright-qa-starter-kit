@@ -107,7 +107,7 @@ rm tests/e2e/{admin-rooms,contact,home,reservation}.spec.ts
 
 These parts carry over without changes: [expect-json.ts](../src/api/expect-json.ts), [fill-secret.ts](../src/pages/fill-secret.ts), [redacting-reporter.ts](../src/reporting/redacting-reporter.ts), [playwright.config.ts](../playwright.config.ts), [eslint.config.mjs](../eslint.config.mjs), the sentinels in [scripts/](../scripts/) and the jobs of the CI workflow.
 
-**Check:** `npm run check` exits with 0, and this search lists only `src/api/auth-api.ts`, adapted in step 5, and the comment of `notesWorkaround` in `tests/known-issues.ts`, an example of its use. A link to a deleted entry or file passes every check, so only the search finds it:
+**Check:** `npm run check` exits with 0, and this search lists only `src/api/auth-api.ts`, adapted in step 5, and the comment of `notesWorkaround` in `tests/known-issues.ts`, an example of its use. `npm run check` names each Markdown link left pointing to a deleted entry or file (`scripts/check-doc-links.ts`); the search finds the mentions that are not links:
 
 ```sh
 grep -rnE 'KI-[0-9]+|createBooking|deleteRoomAfterTest|factories|Test environment limit|resolved-issues'   src tests docs README.md README.pt-BR.md --exclude=ADAPTING.md
