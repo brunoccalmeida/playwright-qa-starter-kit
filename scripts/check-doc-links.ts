@@ -12,25 +12,18 @@ import { dirname, join, normalize } from 'node:path';
 import { anchor } from '../tests/known-issues.ts';
 
 const knownIssues = 'docs/KNOWN_ISSUES.md';
-// Templates to copy, whose links are placeholders (`NNNN-title.md`)
-const placeholders = new Set(['docs/adr/template.md', 'docs/spikes/template.md']);
+// The ADR template to copy, whose link is a placeholder (`NNNN-title.md`)
+const placeholder = 'docs/adr/template.md';
 
-/** The lines outside fenced code blocks, with inline code removed, numbered from 1. */
-function proseLines(file: string): { line: number; text: string }[] {
-  let fenced = false;
+/** The file's lines, numbered from 1. */
+function lines(file: string): { line: number; text: string }[] {
   return readFileSync(file, 'utf8')
     .split('\n')
-    .flatMap((text, index) => {
-      if (/^\s*(```|~~~)/.test(text)) {
-        fenced = !fenced;
-        return [];
-      }
-      return fenced ? [] : [{ line: index + 1, text: text.replace(/`[^`]*`/g, '') }];
-    });
+    .map((text, index) => ({ line: index + 1, text }));
 }
 
 const knownIssueAnchors = new Set(
-  proseLines(knownIssues).flatMap(({ text }) => {
+  lines(knownIssues).flatMap(({ text }) => {
     const heading = /^#{1,6} (.+)$/.exec(text)?.[1];
     return heading === undefined ? [] : [anchor(heading)];
   }),
@@ -38,11 +31,11 @@ const knownIssueAnchors = new Set(
 
 const files = execFileSync('git', ['ls-files', '*.md'], { encoding: 'utf8' })
   .split('\n')
-  .filter((file) => file !== '' && !placeholders.has(file));
+  .filter((file) => file !== '' && file !== placeholder);
 
 const problems: string[] = [];
 for (const file of files) {
-  for (const { line, text } of proseLines(file)) {
+  for (const { line, text } of lines(file)) {
     for (const [, target = ''] of text.matchAll(/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
       // A URL with a scheme (https:, mailto:) is not a file of this repository
       if (/^[a-z][a-z\d+.-]*:/i.test(target)) continue;
