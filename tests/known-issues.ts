@@ -48,13 +48,13 @@ export const EXPECTED_ERROR = 'Expected error';
  * a mistake in the test or a change in the app (#88).
  */
 export function knownIssue(id: KnownIssueId, expectedError: RegExp): TestDetails {
-  if (expectedError.flags !== '') {
-    // Only the source travels in the annotation: a flag would be dropped
-    throw new Error(`knownIssue(${id}): write the expected error without flags`);
-  }
   // join, not a template literal: while the map is empty (a project with no
   // known issues yet) the key type is `never`, which the lint rule rejects
   const heading = [id, knownIssueTitles[id]].join(': ');
+  if (expectedError.flags !== '') {
+    // Only the source travels in the annotation: a flag would be dropped
+    throw new Error(`knownIssue(${heading}): write the expected error without flags`);
+  }
   return {
     tag: '@known-issue',
     annotation: [
