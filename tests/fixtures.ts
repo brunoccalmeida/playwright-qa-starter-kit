@@ -8,7 +8,7 @@ import {
   type NewBooking,
 } from '../src/api/booking-api.ts';
 import { createBookingOrExplain } from '../src/api/create-booking.ts';
-import { expectFound, expectJson, expectStatus } from '../src/api/expect-json.ts';
+import { expectJson, expectStatus } from '../src/api/expect-json.ts';
 import { MessageApi, messageListSchema } from '../src/api/message-api.ts';
 import { RoomApi, roomListSchema, type Room } from '../src/api/room-api.ts';
 import { successSchema } from '../src/api/schemas.ts';
@@ -49,7 +49,9 @@ type ApiFixtures = {
    * the room has no bookings. It is deleted after the test. If the test
    * fails, or a known-issue test passes, and the room is gone, the teardown
    * adds an error naming the environment as the likely cause and reports
-   * the test as failed.
+   * the test as failed. A room missing from the list right after its create
+   * fails the setup with an Environment: error too, naming the environment
+   * and an app that did not store the room (#118).
    */
   room: Room;
   /**
@@ -260,7 +262,22 @@ export const test = base.extend<ApiFixtures>({
     await expectJson(await roomApi.create(room, adminToken), 200, successSchema);
     // The create response carries no id: find the room by its unique name
     const { rooms } = await expectJson(await roomApi.list(), 200, roomListSchema);
-    const created = expectFound(rooms, (r) => r.roomName === room.roomName, room.roomName);
+    const created = rooms.find((r) => r.roomName === room.roomName);
+    if (created === undefined) {
+      // A plain "not found in the list" reads as a bug of the app or of the
+      // test, and the body never ran to say otherwise (#118)
+      throw roomMissingError(
+        testInfo,
+        `room "${room.roomName}" was not in the room list right after the app confirmed its ` +
+          `create, before the test's body ran. Either something outside the test deleted it in ` +
+          `between (the shared environment's room reset, which restarts ids at 1, or another ` +
+          `user), or the app answered success without storing it. The ids below narrow it ` +
+          `down: a reset restarts them at 1, so only low ids (the seed's rooms are 1 to 3) ` +
+          `point to the reset; higher ids that survived point to the app, or to someone ` +
+          `deleting this one room.`,
+        rooms,
+      );
+    }
     await use(created);
     // A test that deletes its own room (e.g. the KI-7 test) is not the
     // environment's doing. A test.fail() test is checked even when it
