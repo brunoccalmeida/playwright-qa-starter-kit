@@ -271,8 +271,10 @@ export const test = base.extend<ApiFixtures>({
         `room "${room.roomName}" was not in the room list right after the app confirmed its ` +
           `create, before the test's body ran. Either something outside the test deleted it in ` +
           `between (the shared environment's room reset, which restarts ids at 1, or another ` +
-          `user), or the app answered success without storing it. A reset rarely hits the same ` +
-          `test twice; an app that does not store rooms fails it on every run.`,
+          `user), or the app answered success without storing it. The ids below narrow it ` +
+          `down: a reset restarts them at 1, so only low ids (the seed's rooms are 1 to 3) ` +
+          `point to the reset; higher ids that survived point to the app, or to someone ` +
+          `deleting this one room.`,
         rooms,
       );
     }
