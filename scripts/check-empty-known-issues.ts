@@ -4,8 +4,8 @@
 //
 // With the map empty the key type is `never`, and type-aware rules such as
 // restrict-template-expressions reject code that is clean with the demo's
-// map: a client's first adaptation failed npm run check at step 4 twice,
-// found only by rehearsing the guide (#40, #114).
+// map, and npm run check, which lints the demo's map, does not see it: only
+// rehearsing the guide found it failing at step 4 (#40, #114).
 //
 // The empty map lives only in memory: a TypeScript program whose compiler
 // host serves the edited text gives typescript-eslint the types (its
@@ -16,8 +16,10 @@ import { ESLint } from 'eslint';
 import ts from 'typescript';
 
 const mapFile = resolve('tests/known-issues.ts');
-// The importers left after step 4 (tests/api/bookings.spec.ts is deleted
-// there, and tests/api/auth.spec.ts loses its import)
+// The importers left after step 4, listed rather than found: the specs that
+// step deletes or edits call knownIssue('KI-n'), a type error with the map
+// empty. tests/api/bookings.spec.ts is deleted there, and the specs reach
+// knownIssue through tests/fixtures.ts.
 const importers = [
   'tests/fixtures.ts',
   'scripts/check-known-issues.ts',
