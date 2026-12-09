@@ -19,7 +19,9 @@ const mapFile = resolve('tests/known-issues.ts');
 // The importers left after step 4, listed rather than found: the specs that
 // step deletes or edits call knownIssue('KI-n'), a type error with the map
 // empty. tests/api/bookings.spec.ts is deleted there, and the specs reach
-// knownIssue through tests/fixtures.ts.
+// knownIssue through tests/fixtures.ts. That file is linted as it is, with
+// the room fixture's notesWorkaround(testInfo, 'KI-12') that step 4 removes:
+// the same type error, which no lint rule reports today.
 const importers = [
   'tests/fixtures.ts',
   'scripts/check-known-issues.ts',
