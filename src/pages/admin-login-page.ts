@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type Response } from '@playwright/test';
+import { expect, test, type Locator, type Page, type Response } from '@playwright/test';
 import type { Credentials } from '../api/auth-api.ts';
 import { fillSecret } from './fill-secret.ts';
 
@@ -44,7 +44,32 @@ export class AdminLoginPage {
     // If the click fails, the page closes and loginResponse rejects with
     // nobody awaiting it yet; awaiting it below still throws its own error.
     loginResponse.catch(() => undefined);
+    const clickedAt = performance.now();
     await this.submit.click();
-    return loginResponse;
+    const response = await loginResponse;
+    recordSlowLogin(performance.now() - clickedAt);
+    return response;
   }
+}
+
+/**
+ * Before #69 the error assertion's window started at the click, so a login
+ * response slower than that window failed the test; now the test waits for
+ * the response and passes. The annotation (shown in the HTML report) keeps
+ * that case visible, the evidence #62 needs. A note, not a failure: the
+ * app has no response-time requirement.
+ */
+const OLD_ASSERTION_WINDOW_MS = 5_000; // Playwright's default expect timeout
+
+function recordSlowLogin(elapsedMs: number): void {
+  if (elapsedMs <= OLD_ASSERTION_WINDOW_MS) {
+    return;
+  }
+  test.info().annotations.push({
+    type: 'slow-response',
+    description:
+      `The login response took ${(elapsedMs / 1000).toFixed(1)} s after the click, over the ` +
+      `${String(OLD_ASSERTION_WINDOW_MS / 1000)} s the error assertion allowed before #69: ` +
+      `evidence for #62.`,
+  });
 }
