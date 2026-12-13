@@ -39,6 +39,16 @@ export class AdminRoomsPage {
         check.answer = { status: response.status(), afterMs: performance.now() - check.sentAt };
       }
     });
+    // A request that fails on the network emits 'requestfailed', never 'response'
+    page.on('requestfailed', (request) => {
+      const check = this.sessionChecks.find((c) => c.request === request);
+      if (check) {
+        check.failure = {
+          errorText: request.failure()?.errorText ?? 'no error text',
+          afterMs: performance.now() - check.sentAt,
+        };
+      }
+    });
   }
 
   /**
@@ -96,6 +106,13 @@ export class AdminRoomsPage {
       return (
         `The page never checked the session (${SESSION_CHECK}): its scripts did not run in ` +
         `time, or it found no token cookie to check.`
+      );
+    }
+    if (check.failure !== undefined) {
+      const { errorText, afterMs } = check.failure;
+      return (
+        `The page's session check failed on the network: ${SESSION_CHECK} got ` +
+        `"${errorText}" after ${String(Math.round(afterMs))} ms.`
       );
     }
     if (check.answer === undefined) {
@@ -171,6 +188,7 @@ type SessionCheck = {
   request: Request;
   sentAt: number;
   answer?: { status: number; afterMs: number };
+  failure?: { errorText: string; afterMs: number };
 };
 
 function isSessionCheck(request: Request): boolean {
