@@ -2,6 +2,12 @@ import type { APIResponse } from '@playwright/test';
 import { z } from 'zod';
 
 /**
+ * What the checks read from a response: an API request's APIResponse, or
+ * the Response a page received (both have these methods).
+ */
+type HttpResponse = Pick<APIResponse, 'status' | 'url' | 'headers' | 'text'>;
+
+/**
  * Asserts the status, that the body is JSON, and that it matches the
  * contract; returns the body typed by the schema.
  *
@@ -9,7 +15,7 @@ import { z } from 'zod';
  * "expected 200, received 500" says nothing about why.
  */
 export async function expectJson<Schema extends z.ZodType>(
-  response: APIResponse,
+  response: HttpResponse,
   status: number,
   schema: Schema,
 ): Promise<z.infer<Schema>> {
@@ -50,7 +56,7 @@ export async function expectJson<Schema extends z.ZodType>(
  * body is only read into the message when the check fails.
  */
 export async function expectStatus(
-  response: APIResponse,
+  response: HttpResponse,
   status: number | readonly number[],
 ): Promise<void> {
   // A list: any of them is the correct answer, e.g. 401 or 403 for a fix

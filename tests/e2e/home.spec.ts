@@ -11,7 +11,7 @@ test.describe('Home page', () => {
   test('shows the first rooms of the API with type, price and booking link', async ({
     homePage,
   }) => {
-    const rooms = await homePage.goto();
+    const rooms = await homePage.gotoAndReadRooms();
     const featured = rooms.slice(0, FEATURED_ROOMS);
 
     await expect(homePage.roomCards).toHaveCount(featured.length);
