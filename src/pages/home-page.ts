@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { NewMessage } from '../api/message-api.ts';
+import { roomListSchema, type Room } from '../api/room-api.ts';
 
 /** The public home page at /, with the contact form. */
 export class HomePage {
@@ -33,9 +34,24 @@ export class HomePage {
     this.contactSubmit = page.getByRole('button', { name: 'Submit', exact: true });
   }
 
-  async goto(): Promise<void> {
+  /**
+   * Opens the page and returns the rooms the page itself received from
+   * GET /ui-api/room, which it fetches in the browser after loading.
+   */
+  async goto(): Promise<Room[]> {
+    // Registered before the navigation, or a fast response is missed
+    const roomList = this.page.waitForResponse(
+      (response) =>
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname === '/ui-api/room',
+    );
+    // If the heading check fails first, the page closes and roomList rejects
+    // with nobody awaiting it yet. Marking it handled avoids an unhandled
+    // rejection; awaiting it below still throws its own error.
+    roomList.catch(() => undefined);
     await this.page.goto('/');
     await expect(this.roomsHeading).toBeVisible();
+    return roomListSchema.parse(await (await roomList).json()).rooms;
   }
 
   async sendMessage({ name, email, phone, subject, description }: NewMessage): Promise<void> {
