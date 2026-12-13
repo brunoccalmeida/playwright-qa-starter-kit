@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test';
+import { expect, type Locator, type Page, type Request } from '@playwright/test';
 import { roomListSchema, type NewRoom } from '../api/room-api.ts';
 import { successSchema } from '../api/schemas.ts';
 
@@ -14,12 +14,31 @@ export class AdminRoomsPage {
   private readonly adminNavigation: Locator;
   /** The room rows have no table semantics: the test id is the only container. */
   private readonly roomListings: Locator;
+  /**
+   * The page's own session checks, in order. The admin navigation renders
+   * only after one answers OK, so they tell why it did not appear (#128).
+   * Listened from construction: the check runs on the page load that a
+   * login or goto() starts, before expectLoaded() is called.
+   */
+  private readonly sessionChecks: SessionCheck[] = [];
 
   constructor(private readonly page: Page) {
     this.adminNavigation = page
       .getByRole('navigation')
       .getByRole('link', { name: 'Report', exact: true });
     this.roomListings = page.getByTestId('roomlisting');
+    page.on('request', (request) => {
+      if (isSessionCheck(request)) {
+        this.sessionChecks.push({ request, sentAt: performance.now() });
+      }
+    });
+    page.on('response', (response) => {
+      // The same Request object the 'request' event gave (Playwright 1.65.2)
+      const check = this.sessionChecks.find((c) => c.request === response.request());
+      if (check) {
+        check.answer = { status: response.status(), afterMs: performance.now() - check.sentAt };
+      }
+    });
   }
 
   /**
@@ -54,10 +73,48 @@ export class AdminRoomsPage {
   /**
    * Waits for proof of an admin session, e.g. after a UI login. It does not
    * wait for the room list: to use the page, open it with goto().
+   *
+   * If the navigation does not appear, the error starts with what the
+   * page's session check shows: the assertion's own error is the same for
+   * a slow check, a rejected session and scripts that never ran (#128).
    */
   async expectLoaded(): Promise<void> {
-    await expect(this.adminNavigation).toBeVisible();
+    try {
+      await expect(this.adminNavigation).toBeVisible();
+    } catch (error) {
+      if (error instanceof Error) {
+        error.message = `${this.describeSessionCheck()}\n\n${error.message}`;
+      }
+      throw error;
+    }
     await expect(this.page).toHaveURL(/\/admin\/rooms$/);
+  }
+
+  private describeSessionCheck(): string {
+    const check = this.sessionChecks.at(-1);
+    if (check === undefined) {
+      return (
+        `The page never checked the session (${SESSION_CHECK}): its scripts did not run in ` +
+        `time, or it found no token cookie to check.`
+      );
+    }
+    if (check.answer === undefined) {
+      const waited = (performance.now() - check.sentAt) / 1000;
+      return `The page's session check (${SESSION_CHECK}) had no answer after ${waited.toFixed(1)} s.`;
+    }
+    const { status, afterMs } = check.answer;
+    const answered = `${SESSION_CHECK} answered ${String(status)} after ${String(Math.round(afterMs))} ms`;
+    if (status === 403) {
+      // Nothing but the auth reset ends a session (docs/KNOWN_ISSUES.md)
+      return (
+        `Environment: the app rejected the session (${answered}) and sent the page back to ` +
+        `the login: the shared environment's auth reset deletes every token.`
+      );
+    }
+    if (status !== 200) {
+      return `The page's session check failed: ${answered}.`;
+    }
+    return `The app accepted the session (${answered}), yet the navigation did not appear.`;
   }
 
   /** A room in the list, by its unique name (the rows have no table semantics). */
@@ -105,4 +162,17 @@ export class AdminRoomsPage {
       throw new Error(`The app did not save room "${roomName}"`);
     }
   }
+}
+
+/** The request the admin pages send on load before showing the admin navigation. */
+const SESSION_CHECK = 'POST /ui-api/auth/validate';
+
+type SessionCheck = {
+  request: Request;
+  sentAt: number;
+  answer?: { status: number; afterMs: number };
+};
+
+function isSessionCheck(request: Request): boolean {
+  return request.method() === 'POST' && new URL(request.url()).pathname === '/ui-api/auth/validate';
 }
