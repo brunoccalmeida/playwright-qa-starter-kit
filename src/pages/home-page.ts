@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { NewMessage } from '../api/message-api.ts';
+import { expectJson } from '../api/expect-json.ts';
+import { roomListSchema, type Room } from '../api/room-api.ts';
 
 /** The public home page at /, with the contact form. */
 export class HomePage {
@@ -36,6 +38,27 @@ export class HomePage {
   async goto(): Promise<void> {
     await this.page.goto('/');
     await expect(this.roomsHeading).toBeVisible();
+  }
+
+  /**
+   * Opens the page and returns the rooms the page itself received from
+   * GET /ui-api/room, which it fetches in the browser after loading. Apart
+   * from goto() so that tests that do not check rooms (the contact form)
+   * do not depend on the shared room list.
+   */
+  async gotoAndReadRooms(): Promise<Room[]> {
+    // Registered before the navigation, or a fast response is missed
+    const roomList = this.page.waitForResponse(
+      (response) =>
+        response.request().method() === 'GET' &&
+        new URL(response.url()).pathname === '/ui-api/room',
+    );
+    // If goto() fails first, the page closes and roomList rejects with
+    // nobody awaiting it yet. Marking it handled avoids an unhandled
+    // rejection; awaiting it below still throws its own error.
+    roomList.catch(() => undefined);
+    await this.goto();
+    return (await expectJson(await roomList, 200, roomListSchema)).rooms;
   }
 
   async sendMessage({ name, email, phone, subject, description }: NewMessage): Promise<void> {
