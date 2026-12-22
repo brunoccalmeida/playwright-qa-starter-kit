@@ -73,6 +73,12 @@ conversation. Handoff never waits for the user to ask; only the merge does.
 - Filter output at the source (`grep`, `head`, `--jq`, failed-job logs only); read web
   documentation by section, never the whole page. Prefer a CLI over an MCP server when
   both exist.
+- A pipe returns the last command's exit status and `;` runs the next command after a
+  failure, so both let a failed step pass as done (`masked-exit-code`). When a later step
+  depends on a command succeeding, chain it with `&&` (in a shell without `&&`, such as
+  Windows PowerShell, after a native command: `; if ($LASTEXITCODE -eq 0) { ... }`) and
+  do not pipe it into a filter: send its output to a file, check its status, then filter
+  the file.
 - Use a subagent only for parallel independent work, verbose output (wide searches,
   documentation, logs), or an independent review; it does not give a better answer.
   Decisions and diagnosis stay in the main session.
@@ -85,11 +91,12 @@ intermediate state. Ask: "does this see the result, or a state that is still cha
 
 - CI checks: right after a push, green checks still belong to the previous commit; query
   by the current head SHA. A missing check is pending.
-- `mergeStateStatus` is `UNKNOWN` right after a merge into the `main-branch`: wait until it
-  leaves `UNKNOWN`.
 - "Not known yet" is not "yes": pending, `UNKNOWN` or an empty answer mean wait.
 - Wait on a condition, never on a fixed time; when polling, the interval only sets the
   pace, the condition ends the loop.
+- When the final state can equal the initial one, change the initial state before acting
+  (for example, clear the old error before sending again); otherwise a read that sees the
+  old state passes as if the action worked.
 
 ## Diagnosing errors
 
@@ -101,7 +108,9 @@ reason, and prevention.
 ## Git and pull requests
 
 - Conventional Commits; atomic commits.
-- One open pull request at a time; finished work waits in a local commit.
+- One open pull request at a time; finished work waits in a local commit. Why: the ruleset
+  requires an up-to-date branch, so each merge makes every other open pull request update
+  its branch and run CI again.
 - Before opening the pull request, `mission:reviewer` reviews the diff against the issue and
   `REVIEW.md`; fix valid findings and record dismissed ones with the reason.
 - Only the user merges, with `/mission:ship-pr`; never `--admin`.
