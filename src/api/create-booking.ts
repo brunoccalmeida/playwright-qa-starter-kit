@@ -192,9 +192,13 @@ async function describeRoomBookings(
       `  #${String(listed.bookingid)}: ${listed.bookingdates.checkin} to ${listed.bookingdates.checkout}` +
       (listed.firstname === firstname && listed.lastname === lastname ? SAME_GUEST : ''),
   );
-  const listedIds = new Set(parsed.data.bookings.map((listed) => listed.bookingid));
+  // By guest too: a reset restarts the ids, so another booking can have this one's
+  const isListed = ({ bookingid, lastname: guest }: Booking) =>
+    parsed.data.bookings.some(
+      (listed) => listed.bookingid === bookingid && listed.lastname === guest,
+    );
   const gone = createdBefore
-    .filter((earlier) => earlier.roomid === roomid && !listedIds.has(earlier.bookingid))
+    .filter((earlier) => earlier.roomid === roomid && !isListed(earlier))
     .map(
       (earlier) =>
         `Environment: booking #${String(earlier.bookingid)}, created in this test for room ` +

@@ -91,6 +91,36 @@ test.describe('POST /ui-api/booking', () => {
     expect(failure).not.toContain(adminToken);
   });
 
+  // The reset restarts the ids, so the accepted booking can get the id the first
+  // one had: a first booking with that id and another guest stands in for it
+  test('names the environment when the accepted overlap reuses the id of the first booking', async ({
+    bookingApi,
+    deleteBookingAfterTest,
+    room,
+    adminToken,
+  }) => {
+    const overlapping = newBooking(room.roomid, futureStay(3));
+    deleteBookingAfterTest(overlapping);
+    const response = await bookingApi.create(overlapping);
+    const accepted = await expectJson(response, 201, bookingSchema);
+    const first = { ...accepted, lastname: newBooking(room.roomid, futureStay()).lastname };
+
+    const failure = await expectOverlapRefused(
+      bookingApi,
+      response,
+      overlapping,
+      adminToken,
+      first,
+    ).then(
+      () => 'refused',
+      (error: unknown) => String(error),
+    );
+
+    expect(failure).toMatch(
+      new RegExp(`^Error: Environment: booking #${String(first.bookingid)}, .* is gone`),
+    );
+  });
+
   // The app refuses overlaps, so the 201 of a booking that does not overlap
   // stands in for the broken rule
   test('blames the app when an overlap is accepted and the first booking is still there', async ({
