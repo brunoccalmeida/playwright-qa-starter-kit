@@ -88,10 +88,10 @@ As duas ferramentas estão fixadas em versões exatas, que o Dependabot não atu
 
 **Travas do agente de IA:** as regras para o agente de código de IA (Claude Code) ficam em [CLAUDE.md](CLAUDE.md), sobre as [regras do core](.claude/rules/core.md) do template. O [.claude/settings.json](.claude/settings.json), vindo do template, nega ao agente merge com `--admin`, force push e leitura do `.env` (um deny de `Read` também barra a edição), lista as issues e os pull requests abertos e os alertas do Dependabot que nenhuma issue cita no início de cada sessão, e ativa o [plugin `mission`](https://github.com/brunoccalmeida/automation-template/blob/main/plugins/mission/README.md), que fecha cada missão com uma Definition of Done, um revisor independente e auto-merge nativo. Uma execução de testes iniciada pelo agente imprime um caractere por teste e só as falhas por inteiro (o reporter `dot`, garantido por [uma sentinela](scripts/check-agent-output.ts)), porque o agente paga por cada linha que lê; os demais continuam com uma linha por teste. Essas regras casam o texto do comando, então são uma rede de proteção e não uma fronteira de segurança: a fronteira é o ruleset da `main`, que não tem bypass e vale para todos.
 
-As mesmas configurações ligam o plugin `typescript-lsp`, que dá ao Claude Code os erros de tipo de cada arquivo que ele edita, mas não o instalam. Para usá-lo, instale o servidor de linguagem uma vez por máquina e o plugin uma vez por clone, e rode `/reload-plugins` numa sessão aberta:
+As mesmas configurações ligam o plugin `typescript-lsp`, que dá ao Claude Code os erros de tipo de cada arquivo que ele edita, mas não o instalam. Para usá-lo, rode antes o `npm ci` no clone, porque o servidor de linguagem usa o TypeScript do projeto e não inicia sem ele. Depois instale o servidor uma vez por máquina e o plugin uma vez por clone, e rode `/reload-plugins` numa sessão aberta:
 
 ```sh
-npm install -g typescript-language-server typescript
+npm install -g typescript-language-server
 claude plugin install typescript-lsp@claude-plugins-official --scope project
 ```
 

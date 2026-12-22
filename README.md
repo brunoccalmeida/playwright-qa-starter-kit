@@ -88,10 +88,10 @@ Both tools are pinned to exact versions, which Dependabot does not update: the t
 
 **AI agent guardrails:** the rules for the AI coding agent (Claude Code) live in [CLAUDE.md](CLAUDE.md), on top of the template's [core rules](.claude/rules/core.md). [.claude/settings.json](.claude/settings.json), from the template, denies the agent admin merges, force pushes and reading `.env` (a `Read` deny also blocks editing it), lists the open issues, the open pull requests and the Dependabot alerts no issue cites at the start of each session, and enables the [`mission` plugin](https://github.com/brunoccalmeida/automation-template/blob/main/plugins/mission/README.md), which closes each mission with a Definition of Done, an independent reviewer and native auto-merge. A test run started by the agent prints one character per test and only the failures in full (the `dot` reporter, held by [a sentinel](scripts/check-agent-output.ts)), since the agent pays for every line it reads; anyone else keeps one line per test. Those rules match the text of a command, so they are a safety net and not a security boundary: the boundary is the ruleset on `main`, which has no bypass and applies to everyone.
 
-The same settings turn on the `typescript-lsp` plugin, which gives Claude Code the type errors of each file it edits, but they do not install it. To use it, install the language server once per machine and the plugin once per clone, then run `/reload-plugins` in an open session:
+The same settings turn on the `typescript-lsp` plugin, which gives Claude Code the type errors of each file it edits, but they do not install it. To use it, run `npm ci` in the clone first, because the language server uses the TypeScript of the project and does not start without it. Then install the language server once per machine and the plugin once per clone, and run `/reload-plugins` in an open session:
 
 ```sh
-npm install -g typescript-language-server typescript
+npm install -g typescript-language-server
 claude plugin install typescript-lsp@claude-plugins-official --scope project
 ```
 
