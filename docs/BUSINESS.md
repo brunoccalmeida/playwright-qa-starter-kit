@@ -37,9 +37,10 @@ A behavior with no source is not a rule: see [Not rules](#not-rules).
 > - A search from the 12th to the 15th leaves it out too. Today the application lists it.
 > - A search for dates after the 13th lists it.
 
-> **The check-out comes after the check-in.** ([KI-4](KNOWN_ISSUES.md#ki-4-check-out-before-check-in-returns-409))
+> **The check-out is not before the check-in.** ([KI-4](KNOWN_ISSUES.md#ki-4-check-out-before-check-in-returns-409))
 >
 > - A check-in on the 13th with a check-out on the 10th is invalid data: `400`. Today the application answers `409`, as if the room were taken.
+> - Both on the same day: no source says.
 
 > **A refused booking is not stored.** ([KI-8](KNOWN_ISSUES.md#ki-8-a-stored-booking-is-refused-with-409))
 >
@@ -54,11 +55,6 @@ A behavior with no source is not a rule: see [Not rules](#not-rules).
 >
 > - The OpenAPI also lists both as required, but a booking without them is accepted: see [Not rules](#not-rules).
 
-> **A booking with both an email and a phone also sends the hotel a message.** ([Application source](https://github.com/mwinteringham/restful-booker-platform/blob/2069ba1c622c7327395d329eccdbe4e8ea90349f/booking/src/main/java/com/automationintesting/service/BookingService.java#L110-L119))
->
-> - Without one of them, no message is sent.
-> - Deleting the booking keeps its message, and deleting a room keeps its bookings (observed on 2026-11-28).
-
 ### Rooms
 
 > **A room has a name and a type, and its price, when given, is from 1 to 999.** (OpenAPI; Test for the type)
@@ -70,7 +66,7 @@ A behavior with no source is not a rule: see [Not rules](#not-rules).
 
 > **A message has a name, a valid email, a phone of 11 to 21 characters, a subject of 5 to 100 and a text of 20 to 2000.** (OpenAPI; Test for the email, the phone and the subject)
 >
-> - "not-an-email", the phone "123" or the subject "Hi": `400`, with one error for each invalid field.
+> - "not-an-email", the phone "123" or the subject "Hi": `400`, and the errors include one for each of these fields.
 
 ### Access
 
@@ -89,7 +85,8 @@ A behavior with no source is not a rule: see [Not rules](#not-rules).
 
 Observed behaviors with no written requirement. None is a defect or gets a `test.fail()` test: a test that asserts an invented rule proves nothing. If the application's owner states the rule, move it above.
 
-- The home page shows only the first 3 rooms.
+- The home page shows only the first 3 rooms. A regular test relies on it ([home.spec.ts](../tests/e2e/home.spec.ts)), which records the current behavior and does not make it a requirement.
+- A booking with both an email and a phone also sends the hotel a message ([application source](https://github.com/mwinteringham/restful-booker-platform/blob/2069ba1c622c7327395d329eccdbe4e8ea90349f/booking/src/main/java/com/automationintesting/service/BookingService.java#L110-L119)). Deleting the booking keeps that message, and deleting a room keeps its bookings (observed on 2026-11-28).
 - A booking in the past is accepted.
 - A booking without an email and a phone is accepted, although the booking service's OpenAPI lists both as required. The sources disagree, so neither one is taken as the rule.
 - Creating a room with the form left empty is refused with `400`, and the page shows no message.
