@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, type Request } from '@playwright/test';
+import { expectJson } from '../api/expect-json.ts';
 import { roomListSchema, type NewRoom } from '../api/room-api.ts';
 import { successSchema } from '../api/schemas.ts';
 
@@ -76,7 +77,7 @@ export class AdminRoomsPage {
     await this.page.goto('/admin/rooms');
     // Without a session the list never comes: fail on the clearer check
     await this.expectLoaded();
-    const { rooms } = roomListSchema.parse(await (await roomList).json());
+    const { rooms } = await expectJson(await roomList, 200, roomListSchema);
     await expect(this.roomListings).toHaveCount(rooms.length);
   }
 
