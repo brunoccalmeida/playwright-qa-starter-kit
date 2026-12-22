@@ -5,7 +5,11 @@ import {
   bookingSchema,
   type NewBooking,
 } from '../../src/api/booking-api.ts';
-import { createBookingOrExplain, SAME_GUEST } from '../../src/api/create-booking.ts';
+import {
+  createBookingOrExplain,
+  expectOverlapRefused,
+  SAME_GUEST,
+} from '../../src/api/create-booking.ts';
 import { expectJson, expectStatus } from '../../src/api/expect-json.ts';
 import { errorListSchema, errorSchema } from '../../src/api/schemas.ts';
 import {
@@ -38,17 +42,114 @@ test.describe('POST /ui-api/booking', () => {
     createBooking,
     deleteBookingAfterTest,
     room,
+    adminToken,
   }) => {
     const stay = futureStay(3);
-    await createBooking(newBooking(room.roomid, stay));
+    const first = await createBooking(newBooking(room.roomid, stay));
 
     // Starts on the second night of the first stay
     const overlapping = newBooking(room.roomid, stayAfter(stay, -2));
     deleteBookingAfterTest(overlapping);
     const response = await bookingApi.create(overlapping);
 
-    const body = await expectJson(response, 409, errorSchema);
+    const body = await expectOverlapRefused(bookingApi, response, overlapping, adminToken, first);
     expect(body.error).toBe('Failed to create booking');
+  });
+
+  // The booking reset can run between the two creates of the test above (#140):
+  // deleting the first booking stands in for it
+  test('names the environment when an overlap is accepted because the first booking is gone', async ({
+    bookingApi,
+    createBooking,
+    deleteBookingAfterTest,
+    room,
+    adminToken,
+  }) => {
+    const stay = futureStay(3);
+    const first = await createBooking(newBooking(room.roomid, stay));
+    await expectStatus(await bookingApi.delete(first.bookingid, adminToken), 200);
+    const overlapping = newBooking(room.roomid, stayAfter(stay, -2));
+    deleteBookingAfterTest(overlapping);
+    const response = await bookingApi.create(overlapping);
+
+    const failure = await expectOverlapRefused(
+      bookingApi,
+      response,
+      overlapping,
+      adminToken,
+      first,
+    ).then(
+      () => 'refused',
+      (error: unknown) => String(error),
+    );
+
+    expect(failure).toMatch(
+      new RegExp(`^Error: Environment: booking #${String(first.bookingid)}, .* is gone`),
+    );
+    expect(failure).toContain('Expected HTTP 409, received 201');
+    expect(failure).not.toContain(overlapping.lastname);
+    expect(failure).not.toContain(adminToken);
+  });
+
+  // The reset restarts the ids, so the accepted booking can get the id the first
+  // one had: a first booking with that id and another guest stands in for it
+  test('names the environment when the accepted overlap reuses the id of the first booking', async ({
+    bookingApi,
+    deleteBookingAfterTest,
+    room,
+    adminToken,
+  }) => {
+    const overlapping = newBooking(room.roomid, futureStay(3));
+    deleteBookingAfterTest(overlapping);
+    const response = await bookingApi.create(overlapping);
+    const accepted = await expectJson(response, 201, bookingSchema);
+    const first = { ...accepted, lastname: newBooking(room.roomid, futureStay()).lastname };
+
+    const failure = await expectOverlapRefused(
+      bookingApi,
+      response,
+      overlapping,
+      adminToken,
+      first,
+    ).then(
+      () => 'refused',
+      (error: unknown) => String(error),
+    );
+
+    expect(failure).toMatch(
+      new RegExp(`^Error: Environment: booking #${String(first.bookingid)}, .* is gone`),
+    );
+  });
+
+  // The app refuses overlaps, so the 201 of a booking that does not overlap
+  // stands in for the broken rule
+  test('blames the app when an overlap is accepted and the first booking is still there', async ({
+    bookingApi,
+    createBooking,
+    deleteBookingAfterTest,
+    room,
+    adminToken,
+  }) => {
+    const stay = futureStay(3);
+    const first = await createBooking(newBooking(room.roomid, stay));
+    const accepted = newBooking(room.roomid, stayAfter(stay));
+    deleteBookingAfterTest(accepted);
+    const response = await bookingApi.create(accepted);
+
+    const failure = await expectOverlapRefused(
+      bookingApi,
+      response,
+      accepted,
+      adminToken,
+      first,
+    ).then(
+      () => 'refused',
+      (error: unknown) => String(error),
+    );
+
+    expect(failure).toMatch(/^Error: Expected HTTP 409, received 201/);
+    expect(failure).toContain(`#${String(first.bookingid)}: ${stay.checkin} to ${stay.checkout}`);
+    expect(failure).not.toContain('Environment:');
   });
 
   test('accepts a check-in on the previous check-out day', async ({ createBooking, room }) => {
