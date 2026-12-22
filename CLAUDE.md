@@ -30,6 +30,10 @@ Contratos do plugin `mission` ([formato](https://github.com/brunoccalmeida/autom
 - Antes de commitar: `check` verde.
 - Merge em squash, pelo usuário com `/mission:ship-pr` (liga o auto-merge).
 
+## Regras de negócio
+
+As regras do app alvo estão em [docs/BUSINESS.md](docs/BUSINESS.md), cada uma com a fonte. Leia antes de planejar uma missão que toque o comportamento que ele descreve; o `mission:reviewer` confere as mudanças contra ele. Comportamento sem fonte não vira regra nem `test.fail()`: entra em "Not rules".
+
 ## Testes com Playwright
 
 **Hierarquia:** API (contrato e regras de negócio, rápidos) · E2E (jornadas de usuário no navegador). Cobertura de regra vai para a API; E2E cobre só o que precisa do navegador.

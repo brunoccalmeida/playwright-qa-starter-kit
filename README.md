@@ -80,12 +80,22 @@ The `audit` job runs [OSV-Scanner](https://google.github.io/osv-scanner/) on `pa
 The `core-checks` job guards the repository itself. It calls [`core-checks.yml`](.github/workflows/core-checks.yml), a reusable workflow that comes from [automation-template](https://github.com/brunoccalmeida/automation-template) (`.copier-answers.yml` records the version) and is updated with `copier update`, not edited here:
 
 - `text-encoding` fails on any tracked text file that is not UTF-8, such as a UTF-16 file written by Windows PowerShell 5.1, which Git stores as binary and the tool that reads it silently ignores.
+- `docs` fails when a relative link in a tracked Markdown file points to nothing, or when a rule file the AI agent always loads (such as [CLAUDE.md](CLAUDE.md)) reaches 200 lines. Run it locally with `sh .github/scripts/check-docs.sh`.
 - `secret-scan` runs [gitleaks](https://github.com/gitleaks/gitleaks) over the whole history of the tested commit (on a pull request, what `main` would contain), so a secret committed and deleted later in the same pull request still fails it. Other branches are left to GitHub secret scanning, which watches every branch for known provider tokens; enable it (with push protection) in a copy of the kit. Logs are redacted. A real secret is rotated first, then removed; a false positive is allowed with a `gitleaks:allow` comment on the line (a fingerprint in `.gitleaksignore` embeds the commit SHA, so use it only for a commit already on `main`).
 - `workflow-audit` runs [zizmor](https://docs.zizmor.sh) on the workflows and fails on any finding: template injection, excessive permissions, persisted credentials, and any action not pinned to a full commit SHA. A finding is ignored only inline, with a reason (`# zizmor: ignore[rule]`).
 
 Both tools are pinned to exact versions, which Dependabot does not update: the template bumps them.
 
-**AI agent guardrails:** the rules for the AI coding agent (Claude Code) live in [CLAUDE.md](CLAUDE.md), on top of the template's [core rules](.claude/rules/core.md). [.claude/settings.json](.claude/settings.json), from the template, denies the agent admin merges, force pushes and reading `.env` (a `Read` deny also blocks editing it), lists the open issues and pull requests at the start of each session, and enables the [`mission` plugin](https://github.com/brunoccalmeida/automation-template/blob/main/plugins/mission/README.md), which closes each mission with a Definition of Done, an independent reviewer and native auto-merge. A test run started by the agent prints one character per test and only the failures in full (the `dot` reporter, held by [a sentinel](scripts/check-agent-output.ts)), since the agent pays for every line it reads; anyone else keeps one line per test. Those rules match the text of a command, so they are a safety net and not a security boundary: the boundary is the ruleset on `main`, which has no bypass and applies to everyone.
+**AI agent guardrails:** the rules for the AI coding agent (Claude Code) live in [CLAUDE.md](CLAUDE.md), on top of the template's [core rules](.claude/rules/core.md). [.claude/settings.json](.claude/settings.json), from the template, denies the agent admin merges, force pushes and reading `.env` (a `Read` deny also blocks editing it), lists the open issues, the open pull requests and the Dependabot alerts no issue cites at the start of each session, and enables the [`mission` plugin](https://github.com/brunoccalmeida/automation-template/blob/main/plugins/mission/README.md), which closes each mission with a Definition of Done, an independent reviewer and native auto-merge. A test run started by the agent prints one character per test and only the failures in full (the `dot` reporter, held by [a sentinel](scripts/check-agent-output.ts)), since the agent pays for every line it reads; anyone else keeps one line per test. Those rules match the text of a command, so they are a safety net and not a security boundary: the boundary is the ruleset on `main`, which has no bypass and applies to everyone.
+
+The same settings turn on the `typescript-lsp` plugin, which gives Claude Code the type errors of each file it edits, but they do not install it. To use it, install the language server once per machine and the plugin once per clone, then run `/reload-plugins` in an open session:
+
+```sh
+npm install -g typescript-language-server typescript
+claude plugin install typescript-lsp@claude-plugins-official --scope project
+```
+
+Without them, `/plugin` lists the plugin under Errors and edits bring no type errors; `npm run check` still catches them.
 
 ## License
 
