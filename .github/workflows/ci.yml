@@ -279,11 +279,11 @@ jobs:
       scan-args: |-
         --lockfile=package-lock.json
 
-  # The core's enforcement from automation-template (UTF-8 text, secret
-  # scan with gitleaks, workflow audit with zizmor), as a reusable workflow
-  # the template owns and copier update keeps current: change it in the
-  # template, not here. A called workflow's job succeeds only when all of its
-  # jobs do. $/: this repository at the running commit, with no checkout
+  # The core's enforcement from automation-template (UTF-8 text, docs links
+  # and rule size, secret scan with gitleaks, workflow audit with zizmor), as
+  # a reusable workflow the template owns and copier update keeps current:
+  # change it in the template, not here. A called workflow's job succeeds only
+  # when all of its jobs do. $/: this repository at the running commit, with no checkout
   # (GitHub Docs, "Workflow syntax", uses); zizmor flags "./"
   # (self-repository). GitHub secret scanning (enabled on this repository)
   # still watches every branch for known provider tokens.
